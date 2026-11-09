@@ -20,6 +20,7 @@ _SKIP_PREFIXES = (
     "data/output/",
     "../00-markdown/images/",
     "../01-markdown/images/",
+    "external/",
 )
 
 
