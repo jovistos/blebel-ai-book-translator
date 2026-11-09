@@ -162,6 +162,30 @@ def test_context_is_sent_with_an_explicit_do_not_translate_again_note():
     assert prompt.index(CONTEXT_HEADER) < prompt.index(SOURCE_HEADER)
 
 
+def test_context_from_previous_chapter_is_explicitly_denoted():
+    prompt = _prompt(
+        context_text="The battle was over.",
+        chapter_filename="02-two.md",
+        context_chapter_filename="01-one.md",
+    )
+    assert "(end of previous chapter: 01-one.md)" in prompt
+    assert "A new chapter begins here" in prompt
+    assert "The battle was over." in prompt
+    assert "Do not translate it again" in prompt
+    assert prompt.index("## Previous translated chunk") < prompt.index(SOURCE_HEADER)
+
+
+def test_context_from_same_chapter_uses_standard_header():
+    prompt = _prompt(
+        context_text="The journey begins.",
+        chapter_filename="01-one.md",
+        context_chapter_filename="01-one.md",
+    )
+    assert CONTEXT_HEADER in prompt
+    assert "A new chapter begins here" not in prompt
+    assert "The journey begins." in prompt
+
+
 def test_an_empty_glossary_keeps_the_block_and_explains_it():
     prompt = _prompt(terms=[])
     assert GLOSSARY_HEADER in prompt

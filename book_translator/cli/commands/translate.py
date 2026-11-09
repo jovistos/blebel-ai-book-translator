@@ -143,8 +143,8 @@ def add_parser(sub: Any) -> None:
         "--context-chars",
         type=int,
         default=DEFAULT_TRANSLATION_CONTEXT_CHARS,
-        help="send the last N characters of the previous translation as continuity "
-        f"context (default: {DEFAULT_TRANSLATION_CONTEXT_CHARS} = off)",
+        help="send up to N characters of the previous translation as continuity context "
+        f"(default: {DEFAULT_TRANSLATION_CONTEXT_CHARS}, whole previous chunk; pass 0 to disable)",
     )
     p_tr.add_argument(
         "--first-chapters",

@@ -36,7 +36,7 @@ from book_translator.stages.glossary.prompts import language_name
 #: Block headers. Kept as constants so the tests, the per-chunk debug file and
 #: the prompt renderer cannot drift apart.
 GLOSSARY_HEADER = "## Glossary for this chunk — binding"
-CONTEXT_HEADER = "## The end of the previous translation — context only"
+CONTEXT_HEADER = "## Previous translated chunk — context only"
 SOURCE_HEADER = "## Source text"
 TASK_HEADER = "## Your task"
 
@@ -162,6 +162,10 @@ context window, not by the author. Translate the words that are there. Do not co
 unfinished sentence, do not repeat what came before the chunk, and do not add an opening \
 or a closing line that the author did not write.
 
+When context from the previous translated chunk is provided, use it to ensure narrative \
+fluidity, consistency of tone, grammatical gender/number, and character register across \
+chunk seams. Never repeat, copy, or re-translate any text from the context block.
+
 Rules, in order of importance:
 
 1. Translate all of it. Omit no sentence, clause, paragraph, epigraph, dedication or \
@@ -224,6 +228,7 @@ def build_chunk_prompt(
     target_language: str,
     terms: Iterable[Any] = (),
     context_text: str = "",
+    context_chapter_filename: str = "",
     book_title: str = "",
 ) -> str:
     """The variable half: glossary, optional context, this chunk, and the task.
@@ -240,12 +245,27 @@ def build_chunk_prompt(
     chapter = chapter_filename.strip() or "(chapter unknown)"
     context_block = ""
     if context_text.strip():
+        if context_chapter_filename and context_chapter_filename != chapter_filename:
+            prev_chap = context_chapter_filename.strip()
+            header = f"## Previous translated chunk (end of previous chapter: {prev_chap}) — context only"
+            note = (
+                f"The complete translation of the final chunk of the preceding chapter ({prev_chap}). "
+                "A new chapter begins here. This context is provided only to show you the established "
+                "tone, register, names and narrative style from earlier in the book. Do not translate it "
+                "again, do not repeat it in your answer, and do not let it become part of this chapter's "
+                "translation:"
+            )
+        else:
+            header = CONTEXT_HEADER
+            note = (
+                "The complete translation of the previous chunk. It is here only to show you the "
+                "voice, the names and the flow you are continuing. Do not translate it again, do not "
+                "repeat it in your answer, and do not let it become part of the translation:"
+            )
         context_block = f"""
-{CONTEXT_HEADER}
+{header}
 
-The last part of the previous chunk's translation. It is here only to show you the \
-voice, the names and the flow you are continuing. Do not translate it again, do not \
-repeat it in your answer, and do not let it become part of the translation:
+{note}
 
 {context_text.strip()}
 

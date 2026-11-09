@@ -321,6 +321,52 @@ def test_context_chars_send_the_previous_translation_tail(tmp_path: Path):
     assert "Jane." in second["user"]
 
 
+def test_default_sends_whole_previous_chunk_and_denotes_chapter_boundary(tmp_path: Path):
+    _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
+    translator = FakeTranslator()
+
+    run_translation(str(chunks), translator=translator)
+
+    first, second, third = translator.calls
+    assert "context only" not in first["user"]
+    # Second chunk is in chapter 2; previous chunk was chapter 1
+    assert "end of previous chapter: 01-one.md" in second["user"]
+    assert "A new chapter begins here" in second["user"]
+    # The whole previous chunk translation was passed
+    assert "PREVEDENO: Chapter One" in second["user"]
+    assert "meets Jane." in second["user"]
+
+
+def test_context_chars_zero_disables_continuity_context(tmp_path: Path):
+    _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
+    translator = FakeTranslator()
+
+    run_translation(str(chunks), translator=translator, context_chars=0)
+
+    first, second, third = translator.calls
+    assert "context only" not in first["user"]
+    assert "context only" not in second["user"]
+    assert "context only" not in third["user"]
+
+
+def test_failed_chunk_clears_context_for_following_chunk(tmp_path: Path):
+    _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
+
+    def explode(*, source_text: str, **_kwargs):
+        if "Belgrade" in source_text:
+            raise RuntimeError("boom")
+        return "PREVEDENO"
+
+    translator = FakeTranslator(explode)
+    run_translation(str(chunks), translator=translator)
+
+    first, second, third = translator.calls
+    assert "context only" not in first["user"]
+    assert "context only" in second["user"]
+    # Chunk 2 failed, so chunk 3 must not receive stale context across the gap
+    assert "context only" not in third["user"]
+
+
 def test_the_translation_keeps_the_source_chunks_trailing_newlines(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
     translator = FakeTranslator(lambda **kwargs: "PREVEDENO")  # no trailing newlines

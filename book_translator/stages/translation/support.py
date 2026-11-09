@@ -314,6 +314,39 @@ def _previous_usage(manifest: dict[str, Any]) -> TokenUsage:
     )
 
 
+def _preceding_translation(
+    inputs: Sequence[ChunkInput], out_dir: Path
+) -> tuple[str, str]:
+    """Find the translation and chapter of the chunk immediately before inputs[0], if any."""
+    if not inputs or inputs[0].global_index <= 0:
+        return "", ""
+    prev_idx = inputs[0].global_index - 1
+    prefix = f"{prev_idx:05d}-"
+    matches = [
+        p
+        for p in out_dir.glob(f"{prefix}*.md")
+        if p.is_file() and not p.name.startswith("_")
+    ]
+    if not matches:
+        return "", ""
+    prev_file = sorted(matches)[0]
+    try:
+        text = prev_file.read_text(encoding="utf-8")
+    except OSError:
+        return "", ""
+    chapter_part = ""
+    manifest_path = out_dir.parent / "05-chunks" / "_chunk_manifest.json"
+    if manifest_path.is_file():
+        with contextlib.suppress(Exception):
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+            for item in data.get("files") or []:
+                if item.get("filename") == prev_file.name:
+                    chapter_part = item.get("chapter_filename") or ""
+                    break
+    if not chapter_part:
+        chapter_part = prev_file.name
+    return text, chapter_part
+
 
 def _last_reused_translation(
     inputs: Sequence[ChunkInput], reused: Sequence[bool], out_dir: Path
@@ -406,6 +439,7 @@ def _debug_payload(
     system_prompt: str,
     user_prompt: str,
     context_text: str,
+    context_chapter_filename: str = "",
     source_language: str,
     target_language: str,
     scope: str,
@@ -432,7 +466,15 @@ def _debug_payload(
             "entry_count": record.glossary_term_count,
             "entries": [term.to_dict() for term in record.terms],
         },
-        "context": {"chars": len(context_text), "text": context_text},
+        "context": {
+            "chars": len(context_text),
+            "text": context_text,
+            "chapter": context_chapter_filename,
+            "is_previous_chapter": bool(
+                context_chapter_filename
+                and context_chapter_filename != record.chunk.chapter_filename
+            ),
+        },
         "prompt": {
             "system": system_prompt,
             "user": user_prompt,

@@ -27,6 +27,7 @@ from .support import (
     _finish_record,
     _last_reused_translation,
     _load_existing_translation,
+    _preceding_translation,
     _previous_usage,
     _snapshot_manifest,
     _totals,
@@ -59,8 +60,8 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
         else TokenUsage()
     )
     errors: list[str] = []
-    previous_translation = _last_reused_translation(
-        plan.inputs, plan.reused, plan.out_dir
+    previous_translation, previous_chapter = _preceding_translation(
+        plan.inputs, plan.out_dir
     )
     completed = 0
 
@@ -82,6 +83,7 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
         context_text = _context_tail(
             strip_images(previous_translation), plan.context_size
         )
+        context_chapter = previous_chapter if context_text else ""
         record = ChunkTranslation(
             chunk=chunk,
             terms=terms,
@@ -124,7 +126,9 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
         if is_reused:
             record.reused = True
             _load_existing_translation(record, plan.out_dir / chunk.filename)
-            previous_translation = record.translation or previous_translation
+            if record.translation and strip_images(record.translation).strip():
+                previous_translation = record.translation
+                previous_chapter = chunk.chapter_filename
             completed += 1
             _snapshot_manifest(
                 plan.out_dir,
@@ -174,7 +178,9 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
             _finish_record(record, record.translation)
             if not plan.dry_run and plan.save:
                 _write_translation_file(plan.out_dir, record)
-            previous_translation = record.translation or previous_translation
+            if record.translation and strip_images(record.translation).strip():
+                previous_translation = record.translation
+                previous_chapter = chunk.chapter_filename
             completed += 1
             _snapshot_manifest(
                 plan.out_dir,
@@ -202,6 +208,7 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
             target_language=plan.target_language,
             terms=terms,
             context_text=context_text,
+            context_chapter_filename=context_chapter,
             book_title=plan.title,
         )
         record.debug = _debug_payload(
@@ -209,6 +216,7 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
             system_prompt=plan.system_prompt,
             user_prompt=user_prompt,
             context_text=context_text,
+            context_chapter_filename=context_chapter,
             source_language=plan.source_language,
             target_language=plan.target_language,
             scope=plan.scope,
@@ -297,11 +305,14 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
                 f"with {int(outcome.usage.total_tokens):,} token(s), "
                 f"{outcome.attempts} attempt(s)"
             )
-            previous_translation = record.translation or previous_translation
+            if record.translation and strip_images(record.translation).strip():
+                previous_translation = record.translation
+                previous_chapter = chunk.chapter_filename
         except Exception as exc:  # one bad chunk must not stop the book
             record.ok = False
             record.error = f"{type(exc).__name__}: {exc}"
             previous_translation = ""
+            previous_chapter = ""
             # A failed chunk still spent its attempts. The translator carries the
             # usage on the exception so the run's token total stays honest.
             failed_usage = getattr(exc, "usage", None)

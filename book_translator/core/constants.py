@@ -378,11 +378,10 @@ DEFAULT_TRANSLATION_ATTEMPTS = 3
 #: Response cap per call. A 1,000-token source chunk translates to well under
 #: this, and the cap also stops a model that starts repeating itself.
 DEFAULT_TRANSLATION_MAX_TOKENS = 8_192
-#: Characters of the *previous* chunk's translation sent as context. 0 (the
-#: default) sends none: the chunker already cuts on paragraph/sentence
-#: boundaries, and the glossary is the consistency mechanism. Raise it when a
-#: book's chunks break mid-sentence and the joins read badly.
-DEFAULT_TRANSLATION_CONTEXT_CHARS = 0
+#: Characters of the *previous* chunk's translation sent as context.
+#: Defaults to 24,000 chars (sending the whole previous chunk) so cross-chunk
+#: transitions retain stylistic and narrative continuity. Pass 0 to disable.
+DEFAULT_TRANSLATION_CONTEXT_CHARS = 24_000
 #: Raw answer characters kept in the trace, enough to see a failure, not enough
 #: to turn the trace into a second manuscript.
 DEFAULT_TRANSLATION_RAW_CHARS = 2_000
