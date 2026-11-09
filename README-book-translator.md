@@ -195,7 +195,10 @@ serialised messages, the glossary rows that were sent and the source chunk — i
 written to `08-translation-prompts/`, once as JSON and once as a readable Markdown
 prompt, so a bad paragraph can be debugged without reconstructing the request.
 English into Serbian is the default pair, `--limit N` translates a prefix, and
-`--resume` skips chunks an earlier run already finished.
+`--resume` skips chunks an earlier run already finished. On each chapter's beginning
+chunk (`chunk_index == 0`), stage 8 automatically drops the source chapter heading and
+uses the translated TOC title from front matter instead (with fallback to normal translation
+when no TOC exists).
 
 This is the implementation of the toolset described in the original design notes for
 splitting Markdown books without LLMs, built for a sample book
@@ -1324,10 +1327,13 @@ already localized them with a different prompt and no dictionary
 a time. A chunk's translation does not depend on the next chunk, but the run's
 output is a *prefix* of the book at every moment: kill it after chunk 90 and
 `08-translations/` holds chapters 1–90 translated, and `--resume` continues at 91.
-When `--context-chars N` is set, the last N characters of the previous translation
-are sent as continuity context (clearly marked "do not translate it again"); the
-default is 0, because the chunker already cuts on paragraph/sentence boundaries and
-the glossary is the consistency mechanism.
+Each chunk's prompt includes the preceding translated chunk as continuity context by default
+(up to 24,000 characters, encompassing the full previous chunk), clearly marked as context-only
+with explicit instructions never to repeat or re-translate it. When continuing within a chapter,
+the model is instructed to match the established voice, tone, and character register. When
+crossing a chapter boundary, the prompt explicitly denotes that the context is from the end of
+the previous chapter to maintain overarching book style while opening the new chapter cleanly.
+Pass `--context-chars 0` to disable continuity context.
 
 **The glossary is per chunk and binding.** The prompt opens with stage 6's
 `matched_terms` — `Džordž → Džordž`, `London → London`, `Facebook → Fejsbuk` — and
@@ -1346,6 +1352,17 @@ with a missing illustration. A chunk that contains nothing but pictures is
 passed through unchanged with no model call. The marker map is kept in
 `08-translation-prompts/<chunk>.md.json` under `images.markers`, next to the
 protected prompt and the original source chunk.
+
+**Beginning chunks drop source headings and adopt the translated TOC.** On each chapter's
+first chunk (`chunk_index == 0`), stage 8 checks whether stage 7 localized a Table of
+Contents in the front matter. When a matching TOC title exists, the source chapter title
+and subtitle are stripped from the text sent to the LLM; only the prose is translated, and
+the translated TOC title is prepended as `# <toc_title>`. This eliminates heading drift,
+inconsistent label words and duplicate title translations. If a chapter's first chunk
+contains only the heading without prose, the LLM call is bypassed entirely and the rendered
+heading is written directly. If no translated TOC exists, stage 8 cleanly falls back to
+translating the chunk normally. `--resume` tracks the TOC title so updating a contents page
+automatically invalidates and regenerates chunk 0.
 
 **Every call is structured and validated.** The model is asked for a JSON object
 with one field:
@@ -2106,7 +2123,7 @@ python -m book_translator translate --limit 3           # translate three chunks
 python -m book_translator translate --first-chapters 3  # translate the first three chapters
 python -m book_translator translate --resume            # skip finished chunks, continue
 python -m book_translator translate --glossary-scope book   # send the whole glossary
-python -m book_translator translate --context-chars 400 # carry the previous translation's tail
+python -m book_translator translate --context-chars 0  # disable preceding chunk continuity context
 python -m book_translator translate --no-prompts        # skip the debug prompt records
 python -m book_translator translate --include-matter    # old behaviour: body prompt on matter too
 python -m book_translator translate --translator lmstudio   # local model (auto-detected, no key needed)
@@ -3020,11 +3037,10 @@ side-by-side use. The whole folder is gitignored (only its README is tracked), a
   it does guarantee is the shape of the output — every surviving sentence introduces at least one
   noun, and the union of the kept sentences' nouns is the book's whole noun set.
 - **Stage 8 translates chunks, not chapters.** A chunk is an exact slice, so a
-  chunk can begin or end mid-sentence; the prompt says so, but the model still sees
-  only that slice. `--context-chars N` sends the tail of the previous translation
-  to bridge the seam, and it is off by default because the chunker already prefers
-  paragraph and sentence boundaries. If a book's chunks break mid-sentence often,
-  raise it and compare a few joins.
+  chunk can begin or end mid-sentence; the prompt says so, and by default sends the
+  preceding translated chunk (up to 24,000 characters) as continuity context to bridge
+  the seam and maintain consistent narrative voice, pronouns, and register across chunk seams
+  and chapter transitions. Pass `--context-chars 0` to disable it.
 - **The per-chunk glossary is only as complete as stage 6's NER.** A name the
   tagger missed (or one below the fuzzy threshold) is not in the prompt, so the
   model renders it on its own. `--glossary-scope book` sends the whole

@@ -50,9 +50,16 @@ Front and back matter frequently feature images containing source-language typog
 * **Prompt Assembly:**
   1. System prompt enforcing tone, style, and Markdown preservation rules.
   2. Targeted glossary terms from Stage 6 (`matched_terms`).
-  3. Preceding translation context (sliding tail of previous chunk) to preserve sentence flow and pronoun continuity.
+  3. Preceding translation context (whole previous chunk by default, up to 24,000 characters) to preserve sentence flow, voice, and pronoun/register continuity. When crossing a chapter boundary, the context is clearly denoted as the end of the previous chapter. Pass `--context-chars 0` to disable.
   4. The source chunk text.
 * **Schema Validation & Self-Healing:** The model is queried using `StructuredCaller` for `{"translation": "..."}`. If the model outputs an apology, an unescaped markdown fence, or identical untranslated text, it is retried with the exact error named.
+* **TOC-Guided Chapter Titles on Beginning Chunks:** On each chapter's beginning chunk (`chunk_index == 0`), Stage 8 checks for a translated Table of Contents (from Stage 7 front-matter localization). When present:
+  - The source chapter title and subtitle are dropped before building the prompt; the LLM translates only the chapter's body prose, preventing mistranslations and heading drift.
+  - The translated TOC title is prepended as the chapter heading (`# <toc_title>`), preserving the heading level and any leading illustrations.
+  - If chunk 0 contains only the chapter title without body prose, the LLM call is bypassed completely and the rendered heading is written directly.
+  - Subsequent chunks (`chunk_index > 0`) translate body text normally without modifying headings.
+  - If no translated TOC exists, Stage 8 cleanly falls back to normal translation of the chunk.
+  - Cache invalidation under `--resume` tracks `toc_title`, so modifying the TOC automatically re-translates chunk 0 while preserving cached subsequent chunks.
 * **Full Auditability:** Every call logs its full context into `08-translation-prompts/` (both as JSON and as human-readable `.prompt.md`).
 
 ### Provider Options
