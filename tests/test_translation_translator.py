@@ -354,5 +354,32 @@ def test_translation_problem_rejects_a_dropped_image_marker():
     assert invented is not None and "invented" in invented
 
 
+def test_translation_problem_rejects_suspiciously_short_characters():
+    source = "This is a long paragraph with many words that easily exceeds two hundred characters in length. " * 3
+    # 25% length
+    short_translation = "Ovo je kratak prevod koji ima premalo karaktera."
+    problem = translation_problem(short_translation, source)
+    assert problem is not None
+    assert "suspiciously short" in problem
+
+
+def test_translation_problem_rejects_dropped_paragraphs():
+    source = "First paragraph here.\n\nSecond paragraph here.\n\nThird paragraph here."
+    # Only 1 paragraph returned for a 3-paragraph source
+    collapsed_translation = "Samo jedan pasus koji prevodi prvi deo teksta."
+    problem = translation_problem(collapsed_translation, source)
+    assert problem is not None
+    assert "suspiciously few paragraphs" in problem
+
+
+def test_translation_problem_rejects_dropped_sentences():
+    source = "Alice opened the door. She looked into the garden. A white rabbit ran past. She followed it quickly."
+    # Only 1 sentence returned for a 4-sentence source
+    short_sentences_trans = "Alisa je otvorila vrata i pogledala."
+    problem = translation_problem(short_sentences_trans, source)
+    assert problem is not None
+    assert "suspiciously few sentences" in problem
+
+
 if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(pytest.main([__file__]))

@@ -497,9 +497,15 @@ class StructuredCaller(Generic[T]):
         unescaped quote — instead of a whole item's tokens spent on a retry the
         model may refuse.
         """
-        response = self._json_mode_llm().invoke(
-            self._messages(system_prompt, user_prompt + self.json_note)
-        )
+        messages = self._messages(system_prompt, user_prompt + self.json_note)
+        try:
+            response = self._json_mode_llm().invoke(messages)
+        except Exception as exc:
+            if self._json_llm is not self._llm and structured_unsupported(exc):
+                self._json_llm = self._llm
+                response = self._json_llm.invoke(messages)
+            else:
+                raise
         usage = usage_from_message(response)
         text = message_text(response)
         try:

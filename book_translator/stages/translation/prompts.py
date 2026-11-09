@@ -50,7 +50,8 @@ TARGET_STYLE_NOTES: dict[str, str] = {
         "glossary renderings (the project's Serbian glossary uses the Latin alphabet). "
         "Serbian is inflected: decline a locked name through the cases the sentence "
         "needs, but never change its stem. Use the quotation marks and dialogue dashes "
-        "of published Serbian prose, and keep every quoted passage quoted."
+        "of published Serbian prose: always use „ and “ (never unescaped ASCII \"), "
+        "and keep every quoted passage quoted."
     ),
     "hr": (
         "Write standard Croatian, in the same script as the glossary renderings. "
@@ -245,6 +246,9 @@ def build_chunk_prompt(
     chapter = chapter_filename.strip() or "(chapter unknown)"
     context_block = ""
     if context_text.strip():
+        ctx_body = context_text.strip()
+        if target_language.lower() in ("sr", "bs", "hr"):
+            ctx_body = ctx_body.replace('"', '“')
         if context_chapter_filename and context_chapter_filename != chapter_filename:
             prev_chap = context_chapter_filename.strip()
             header = f"## Previous translated chunk (end of previous chapter: {prev_chap}) — context only"
@@ -267,7 +271,7 @@ def build_chunk_prompt(
 
 {note}
 
-{context_text.strip()}
+{ctx_body}
 
 """
     book_line = f'"{title}"' if title else "the book"
@@ -313,7 +317,9 @@ def build_repair_note(error: str) -> str:
         f"\n\nYour previous answer was rejected: {reason}\n"
         "Translate the same chunk again. This time return only the JSON object described "
         'above — `{"translation": "..."}` — with the complete translation of every '
-        "paragraph, the Markdown preserved, and no prose outside the object."
+        "paragraph, the Markdown preserved, and no prose outside the object. "
+        "Do not use unescaped ASCII double quotes (\") inside dialogue or text: "
+        "use target-language quotation marks (e.g. „…“) or escape them as \\\"."
     )
 
 

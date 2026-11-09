@@ -46,6 +46,7 @@ from book_translator.core.llm import (
     model_label,
 )
 from book_translator.documents.images import image_token_problems, image_tokens
+from book_translator.stages.dictionary.sentences import split_sentences
 
 from .models import ChunkTranslationAnswer
 from .prompts import build_repair_note
@@ -101,12 +102,20 @@ _POSTAMBLE = re.compile(
 
 #: An answer this much smaller than its source is a summary, not a translation.
 #: The ratio is deliberately loose: a terse target language can be shorter, but
-#: not by five sixths.
-MIN_LENGTH_RATIO = 0.15
+#: not by more than half.
+MIN_LENGTH_RATIO = 0.50
 #: Below this many source characters the identical/short checks are meaningless:
 #: "42" translates to "42", and a chapter title may legitimately be one word.
 MIN_CHECK_CHARS = 40
 MIN_RATIO_CHECK_CHARS = 200
+
+#: An answer with fewer sentences than this fraction of the source omitted content.
+MIN_SENTENCE_RATIO = 0.50
+MIN_RATIO_CHECK_SENTENCES = 2
+
+#: An answer with fewer paragraphs than this fraction of the source omitted paragraphs.
+MIN_PARAGRAPH_RATIO = 0.50
+MIN_RATIO_CHECK_PARAGRAPHS = 2
 
 
 def clean_translation(text: Any) -> str:
@@ -161,6 +170,33 @@ def translation_problem(text: str, source_text: str = "") -> str | None:
             f"the translation is suspiciously short ({len(answer)} characters for a "
             f"{len(source)}-character source), so text was omitted or summarised"
         )
+
+    # Paragraph count check: multi-paragraph sources must not collapse into fewer paragraphs.
+    source_paras = [b.strip() for b in re.split(r"\n\s*\n", str(source_text or "").strip()) if b.strip()]
+    answer_paras = [b.strip() for b in re.split(r"\n\s*\n", cleaned.strip()) if b.strip()]
+    if (
+        len(source_paras) >= MIN_RATIO_CHECK_PARAGRAPHS
+        and len(answer_paras) < MIN_PARAGRAPH_RATIO * len(source_paras)
+    ):
+        return (
+            f"the translation has suspiciously few paragraphs ({len(answer_paras)} paragraph(s) for a "
+            f"{len(source_paras)}-paragraph source, ratio {len(answer_paras) / len(source_paras):.2f} < {MIN_PARAGRAPH_RATIO}), "
+            f"so paragraphs were omitted"
+        )
+
+    # Sentence count check: ensure sentences were not dropped mid-generation.
+    source_sentences = split_sentences(source_text)
+    answer_sentences = split_sentences(cleaned)
+    if (
+        len(source_sentences) >= MIN_RATIO_CHECK_SENTENCES
+        and len(answer_sentences) < MIN_SENTENCE_RATIO * len(source_sentences)
+    ):
+        return (
+            f"the translation has suspiciously few sentences ({len(answer_sentences)} sentence(s) for a "
+            f"{len(source_sentences)}-sentence source, ratio {len(answer_sentences) / len(source_sentences):.2f} < {MIN_SENTENCE_RATIO}), "
+            f"so sentences were omitted"
+        )
+
     return None
 
 
@@ -423,7 +459,11 @@ __all__ = [
     "METHODS",
     "MIN_CHECK_CHARS",
     "MIN_LENGTH_RATIO",
+    "MIN_PARAGRAPH_RATIO",
     "MIN_RATIO_CHECK_CHARS",
+    "MIN_RATIO_CHECK_PARAGRAPHS",
+    "MIN_RATIO_CHECK_SENTENCES",
+    "MIN_SENTENCE_RATIO",
     "ChunkTranslator",
     "LangChainTranslator",
     "TranslationOutcome",
