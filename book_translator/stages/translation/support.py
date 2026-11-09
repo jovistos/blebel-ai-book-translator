@@ -22,16 +22,21 @@ from book_translator.core.constants import (
     CHUNK_GLOSSARY_DIRNAME,
     GLOSSARY_DIRNAME,
     GLOSSARY_FILENAME,
+    TOC_SCAN_LINES,
     TRANSLATION_MANIFEST_FILENAME,
     TRANSLATION_TRACE_FILENAME,
 )
 from book_translator.core.llm import TokenUsage
 from book_translator.documents.chapters import (
     chunk_glossary_dir,
+    is_toc_filename,
+    translations_dir,
 )
+from book_translator.documents.window import matter_kind_of_name
 from book_translator.documents.chunks import (
     ChunkInput,
     chunk_glossary_filename,
+    discover_chunk_inputs,
     resolve_chunks_dir,
 )
 from book_translator.documents.manifest import (
@@ -41,7 +46,18 @@ from book_translator.documents.manifest import (
 from book_translator.documents.text import (
     book_title_from_source,
 )
+from book_translator.stages.analysis.toc import detect_toc_block
 from book_translator.stages.chunk_glossary.matching import clean_term, load_glossary, match_key
+from book_translator.stages.postprocess.titles import (
+    chapter_number,
+    find_title_candidate,
+    render_heading,
+)
+from book_translator.stages.postprocess.toc import (
+    _parse_entries,
+    _toc_heading_index,
+    detect_toc,
+)
 
 from .records import (
     ChunkTranslation,
@@ -243,6 +259,7 @@ def _translation_resume_key(
     max_tokens: int | None,
     source_language: str,
     target_language: str,
+    toc_title: str = "",
 ) -> str:
     """A digest of every input that changes what the model would be asked."""
     payload = {
@@ -255,6 +272,7 @@ def _translation_resume_key(
         "max_tokens": int(max_tokens) if max_tokens else None,
         "source_language": str(source_language),
         "target_language": str(target_language),
+        "toc_title": str(toc_title),
     }
     return sha256_text(json.dumps(payload, ensure_ascii=False, sort_keys=True))
 
@@ -294,6 +312,7 @@ def _previous_usage(manifest: dict[str, Any]) -> TokenUsage:
         total_tokens=_int(tokens.get("total_tokens")),
         calls=_int(tokens.get("calls")),
     )
+
 
 
 def _last_reused_translation(
@@ -629,4 +648,187 @@ def write_translation_trace(
     if records is not None:
         payload["detail"] = [record.to_dict() for record in records]
     return write_trace(out_dir, TRANSLATION_TRACE_FILENAME, payload)
+
+
+# --------------------------------------------------------------------------- #
+# TOC replacement helpers
+# --------------------------------------------------------------------------- #
+def prepare_chunk_title_drop(
+    text: str,
+    toc_title: str,
+    *,
+    chapter_number: int | None = None,
+) -> tuple[str, str, int, str]:
+    """Identify the chapter title and subtitle in the opening lines and drop them.
+
+    Returns ``(prefix_text, remaining_text, heading_level, dropped_title)``.
+    """
+    raw_lines = text.splitlines(keepends=True)
+    clean_lines = [line.rstrip("\r\n") for line in raw_lines]
+    candidate = find_title_candidate(clean_lines, chapter_number=chapter_number)
+
+    if candidate.get("line_number") is None:
+        return "", text, 1, ""
+
+    title_idx = candidate["line_number"] - 1
+    subtitle_idx = (
+        (candidate["subtitle_line"] - 1) if candidate.get("subtitle_line") else None
+    )
+    level = candidate.get("level") or 1
+    dropped_title = candidate.get("text") or ""
+
+    prefix_lines = raw_lines[:title_idx]
+    prefix_text = "".join(prefix_lines)
+
+    start_remaining = (
+        subtitle_idx if subtitle_idx is not None else title_idx
+    ) + 1
+    while start_remaining < len(raw_lines) and not clean_lines[start_remaining].strip():
+        start_remaining += 1
+
+    remaining_lines = raw_lines[start_remaining:]
+    remaining_text = "".join(remaining_lines)
+
+    return prefix_text, remaining_text, level, dropped_title
+
+
+def discover_translated_toc_titles(
+    chunks_path: str | Path,
+    out_dir: str | Path | None = None,
+    chapter_files: Sequence[str] | None = None,
+) -> dict[str, str]:
+    """Find translated TOC entries and map them to body chapter filenames.
+
+    Returns ``{chapter_filename: toc_title}``.
+    If no translated TOC exists or no entries can be mapped, returns ``{}``
+    to trigger the fallback to normal translation.
+    """
+    source_dir = resolve_chunks_dir(chunks_path)
+    book_dir = source_dir.parent
+    translations_folder = (
+        Path(out_dir).expanduser() if out_dir else translations_dir(source_dir)
+    )
+    if not translations_folder.is_dir():
+        return {}
+
+    all_inputs, _ = discover_chunk_inputs(source_dir)
+
+    # 1. Collect front matter / TOC chunk files from translations_folder
+    front_chunks = [
+        chunk
+        for chunk in all_inputs
+        if (
+            is_toc_filename(chunk.chapter_filename)
+            or matter_kind_of_name(chunk.chapter_filename) == "front"
+            or chunk.chapter_filename == "00-front-matter.md"
+        )
+    ]
+    front_chunks.sort(key=lambda item: int(item.global_index))
+
+    translated_text = ""
+    parts: list[str] = []
+    for chunk in front_chunks:
+        c_path = translations_folder / chunk.filename
+        if c_path.is_file():
+            parts.append(c_path.read_text(encoding="utf-8"))
+    if parts:
+        translated_text = "".join(parts)
+
+    if not translated_text:
+        # Check for standalone TOC file
+        for cand_name in ("00-table-of-contents.md", "00-front-matter.md"):
+            cand = translations_folder / cand_name
+            if cand.is_file():
+                translated_text = cand.read_text(encoding="utf-8")
+                break
+
+    if not translated_text:
+        return {}
+
+    lines = translated_text.splitlines()
+    block = detect_toc_block(lines, scan_lines=min(len(lines), TOC_SCAN_LINES))
+    heading_index = _toc_heading_index(lines)
+    if heading_index is None and block.get("heading_line"):
+        heading_index = int(block["heading_line"]) - 1
+
+    if block.get("found"):
+        start = int(block.get("start_line") or 1) - 1
+        end = int(block.get("end_line") or start + 1)
+        trans_entries = _parse_entries(lines, start, end)
+    elif heading_index is not None:
+        start = heading_index + 1
+        end = start
+        blanks = 0
+        while end < len(lines) and end < start + 120:
+            if not lines[end].strip():
+                blanks += 1
+                if blanks >= 2 and end > start:
+                    break
+            else:
+                blanks = 0
+            end += 1
+        trans_entries = _parse_entries(lines, start, end)
+    else:
+        trans_entries = []
+
+    if not trans_entries:
+        return {}
+
+    # Collect body chapter filenames in reading order
+    seen_chapters: set[str] = set()
+    body_chapters: list[str] = []
+    for chunk in all_inputs:
+        chap_name = chunk.chapter_filename
+        if chap_name and chap_name not in seen_chapters:
+            seen_chapters.add(chap_name)
+            if matter_kind_of_name(chap_name) == "body":
+                body_chapters.append(chap_name)
+
+    if chapter_files is not None:
+        allowed = set(chapter_files)
+        body_chapters = [name for name in body_chapters if name in allowed]
+
+    if not body_chapters:
+        return {}
+
+    # Match translated entries to body chapters
+    # A) Try source TOC matching if source chapters exist
+    for chap_folder_name in ("03-preprocessed", "02-chapters"):
+        source_chap_dir = book_dir / chap_folder_name
+        if source_chap_dir.is_dir():
+            structures = [
+                {"filename": name, "matter": "body", "title": ""}
+                for name in body_chapters
+            ]
+            source_toc = detect_toc(source_chap_dir, structures)
+            src_entries = source_toc.get("entries") or []
+            if src_entries and len(src_entries) == len(trans_entries):
+                mapping: dict[str, str] = {}
+                for src_e, trans_e in zip(src_entries, trans_entries):
+                    target_file = src_e.get("chapter_filename")
+                    if target_file and trans_e.get("title"):
+                        mapping[target_file] = trans_e["title"]
+                if mapping:
+                    return mapping
+            break
+
+    # B) If 1-to-1 count matches body chapters
+    if len(trans_entries) == len(body_chapters):
+        return {
+            chap_name: trans_e["title"]
+            for chap_name, trans_e in zip(body_chapters, trans_entries)
+            if trans_e.get("title")
+        }
+
+    # C) Match by chapter number
+    mapping = {}
+    for trans_e in trans_entries:
+        title = trans_e.get("title") or ""
+        num = chapter_number("", title)
+        if num is not None:
+            for chap_name in body_chapters:
+                if chapter_number(chap_name) == num:
+                    mapping[chap_name] = title
+                    break
+    return mapping
 

@@ -452,11 +452,27 @@ def _subtitle_after(lines: list[str], title_index: int) -> tuple[str, int | None
     candidate_line = lines[next_index].strip()
     candidate_head = header_of(candidate_line)
     if candidate_head is not None:
-        # ``# CHAPTER TWO`` followed by ``# WALKING IS GOOD FOR YOU``: the second
-        # level-1 heading belongs to the chapter title, not to its body. A
-        # deeper heading is a section of the chapter, never its subtitle.
-        if candidate_head[0] != 1:
+        # ``# CHAPTER TWO`` followed by ``# WALKING IS GOOD FOR YOU`` (or
+        # ``## GLAVA II`` followed by ``## BAZEN SUZA``): a second heading at
+        # level 1 or at the same/higher level as the label belongs to the
+        # chapter title, not to its body. A deeper heading is a section of
+        # the chapter, never its subtitle.
+        max_subtitle_level = head[0] if head is not None else 1
+        if candidate_head[0] > max_subtitle_level:
             return "", None
+        # When candidate heading is at level 2 or deeper, ensure it is not a
+        # numbered section (e.g. ``## 1. Jutro``) and has no peer section headings
+        # at the same level later in the chapter (e.g. ``## Jutro ... ## Podne``).
+        if candidate_head[0] > 1:
+            candidate_text = candidate_head[1].strip()
+            if NUMBERED_TITLE_RE.match(candidate_text):
+                return "", None
+            has_peer_sections = any(
+                (h := header_of(line)) is not None and h[0] == candidate_head[0]
+                for line in lines[next_index + 1 :]
+            )
+            if has_peer_sections:
+                return "", None
         candidate = candidate_head[1].strip()
     else:
         candidate = candidate_line

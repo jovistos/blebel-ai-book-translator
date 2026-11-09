@@ -41,6 +41,7 @@ from .support import (
     _model_identity,
     _source_file,
     _translation_resume_key,
+    discover_translated_toc_titles,
     has_chunk_glossary_files,
     load_book_glossary_rows,
     resolve_chunk_glossary_dir,
@@ -91,6 +92,7 @@ class TranslationPlan:
     translator_name: str = ""
     settings: Any = None
     settings_payload: dict[str, Any] = field(default_factory=dict)
+    toc_titles: dict[str, str] = field(default_factory=dict)
 
 
 def prepare_translation(
@@ -117,6 +119,7 @@ def prepare_translation(
     limit: int | None = None,
     chapter_files: Sequence[str] | None = None,
     include_matter: bool = False,
+    toc_titles: dict[str, str] | None = None,
     resume: bool = False,
     write_manifest: bool = True,
     write_prompts: bool = True,
@@ -219,6 +222,13 @@ def prepare_translation(
             chunk_glossary_path or "", source_dir
         ),
         resolved_glossary=Path(),
+        toc_titles=dict(
+            discover_translated_toc_titles(
+                chunks_path, out_dir=out_dir, chapter_files=chapter_files
+            )
+            if toc_titles is None
+            else toc_titles
+        ),
     )
     if not inputs:
         return plan
@@ -276,6 +286,11 @@ def prepare_translation(
             max_tokens=max_tokens,
             source_language=plan.source_language,
             target_language=plan.target_language,
+            toc_title=(
+                plan.toc_titles.get(chunk.chapter_filename, "")
+                if chunk.chunk_index == 0
+                else ""
+            ),
         )
         for chunk in inputs
     }
@@ -334,6 +349,11 @@ def prepare_translation(
                 max_tokens=max_tokens,
                 source_language=plan.source_language,
                 target_language=plan.target_language,
+                toc_title=(
+                    plan.toc_titles.get(chunk.chapter_filename, "")
+                    if chunk.chunk_index == 0
+                    else ""
+                ),
             )
             for chunk in inputs
         }
@@ -368,5 +388,6 @@ def prepare_translation(
         "matter_skipped": matter_skipped,
         "resume": bool(resume),
         "json_only": bool(getattr(translator, "json_only", False)),
+        "toc_titles_count": len(plan.toc_titles),
     }
     return plan

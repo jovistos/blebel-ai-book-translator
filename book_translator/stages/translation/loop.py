@@ -15,6 +15,7 @@ from book_translator.documents.images import (
     strip_images,
 )
 from book_translator.documents.text import preserve_trailing_newlines
+from book_translator.stages.postprocess.titles import chapter_number, render_heading
 
 from .plan import TranslationPlan
 from .prompts import build_chunk_prompt
@@ -33,6 +34,7 @@ from .support import (
     _write_prompt_files,
     _write_translation_file,
     load_chunk_glossary_rows,
+    prepare_chunk_title_drop,
 )
 
 
@@ -88,9 +90,29 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
             source_chars=len(chunk.text),
             resume_key=plan.resume_keys[chunk.filename],
         )
+
+        toc_title = (
+            plan.toc_titles.get(chunk.chapter_filename, "")
+            if chunk.chunk_index == 0
+            else ""
+        )
+        if toc_title:
+            prefix_text, text_to_translate, title_level, dropped_title = (
+                prepare_chunk_title_drop(
+                    chunk.text,
+                    toc_title,
+                    chapter_number=chapter_number(chunk.chapter_filename),
+                )
+            )
+        else:
+            prefix_text = ""
+            text_to_translate = chunk.text
+            title_level = 1
+            dropped_title = ""
+
         # The model never sees a real image path: each reference becomes a
         # [[IMG_n]] marker, and the marker is restored before the file is written.
-        protected_text, image_map = protect_images(chunk.text)
+        protected_text, image_map = protect_images(text_to_translate)
         prose_text = IMAGE_TOKEN_RE.sub("", protected_text)
         records.append(record)
         if glossary_missing:
@@ -121,16 +143,38 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
             continue
 
         image_only = bool(image_map) and not any(ch.isalnum() for ch in prose_text)
-        if not chunk.text.strip() or image_only:
-            record.translation = chunk.text
+        if not text_to_translate.strip() or image_only:
+            if toc_title:
+                rendered_heading = render_heading(toc_title, title_level)
+                heading_part = (
+                    f"{prefix_text.rstrip()}\n\n{rendered_heading}\n\n"
+                    if prefix_text.strip()
+                    else f"{rendered_heading}\n\n"
+                )
+                if image_only:
+                    restored_images, _, _ = restore_images(protected_text, image_map)
+                    record.translation = preserve_trailing_newlines(
+                        heading_part + restored_images, chunk.text
+                    )
+                    record.log.append(
+                        f"chapter title {dropped_title!r} replaced with TOC title {toc_title!r} — image-only prose"
+                    )
+                else:
+                    record.translation = preserve_trailing_newlines(heading_part, chunk.text)
+                    record.log.append(
+                        f"chapter title {dropped_title!r} replaced with TOC title {toc_title!r} — no remaining prose to translate"
+                    )
+            else:
+                record.translation = chunk.text
+                record.log.append(
+                    "image-only chunk — passed through unchanged to keep its picture(s)"
+                    if image_only
+                    else "empty chunk — nothing to translate"
+                )
             _finish_record(record, record.translation)
             if not plan.dry_run and plan.save:
                 _write_translation_file(plan.out_dir, record)
-            record.log.append(
-                "image-only chunk — passed through unchanged to keep its picture(s)"
-                if image_only
-                else "empty chunk — nothing to translate"
-            )
+            previous_translation = record.translation or previous_translation
             completed += 1
             _snapshot_manifest(
                 plan.out_dir,
@@ -178,6 +222,9 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
             "count": len(image_map),
             "markers": dict(image_map),
         }
+        if toc_title:
+            record.debug["toc_title"] = toc_title
+            record.debug["dropped_title"] = dropped_title
         if not plan.dry_run and plan.save and plan.write_prompts:
             _write_prompt_files(plan.prompt_dir, record)
 
@@ -222,7 +269,20 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
                     "the translation did not preserve every image marker "
                     f"({'; '.join(parts)})"
                 )
-            record.translation = preserve_trailing_newlines(restored, chunk.text)
+            if toc_title:
+                rendered_heading = render_heading(toc_title, title_level)
+                heading_part = (
+                    f"{prefix_text.rstrip()}\n\n{rendered_heading}\n\n"
+                    if prefix_text.strip()
+                    else f"{rendered_heading}\n\n"
+                )
+                assembled = heading_part + restored.lstrip()
+                record.translation = preserve_trailing_newlines(assembled, chunk.text)
+                record.log.append(
+                    f"chapter title {dropped_title!r} replaced with TOC title {toc_title!r}"
+                )
+            else:
+                record.translation = preserve_trailing_newlines(restored, chunk.text)
             if outcome.error:
                 record.log.append(f"retried after: {outcome.error}")
             if outcome.recovered:
@@ -237,10 +297,11 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
                 f"with {int(outcome.usage.total_tokens):,} token(s), "
                 f"{outcome.attempts} attempt(s)"
             )
-            previous_translation = record.translation
+            previous_translation = record.translation or previous_translation
         except Exception as exc:  # one bad chunk must not stop the book
             record.ok = False
             record.error = f"{type(exc).__name__}: {exc}"
+            previous_translation = ""
             # A failed chunk still spent its attempts. The translator carries the
             # usage on the exception so the run's token total stays honest.
             failed_usage = getattr(exc, "usage", None)

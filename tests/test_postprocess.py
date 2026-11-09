@@ -176,6 +176,35 @@ def test_a_level_one_heading_under_a_label_is_a_subtitle_not_a_heading(tmp_path:
     assert [heading["line_number"] for heading in structure.headings] == [1]
 
 
+def test_a_level_two_heading_under_a_level_two_label_is_a_subtitle(tmp_path: Path):
+    chapter = tmp_path / "05-chapter-ii.md"
+    chapter.write_text(
+        "## GLAVA II\n\n## BAZEN SUZA\n\nČudnije i čudnije!\n", encoding="utf-8"
+    )
+
+    structure = scan_chapter_structure(chapter)
+
+    assert structure.title == "GLAVA II"
+    assert structure.subtitle == "BAZEN SUZA"
+    assert structure.subtitle_line == 3
+    assert [heading["line_number"] for heading in structure.headings] == [1]
+
+
+def test_a_level_two_heading_with_peer_subsections_is_not_treated_as_subtitle(tmp_path: Path):
+    chapter = tmp_path / "02-chapter-2.md"
+    chapter.write_text(
+        "## GLAVA II\n\n## Jutro\n\nTekst jutra.\n\n## Podne\n\nTekst podneva.\n",
+        encoding="utf-8",
+    )
+
+    structure = scan_chapter_structure(chapter)
+
+    assert structure.title == "GLAVA II"
+    assert structure.subtitle == ""
+    assert structure.subtitle_line is None
+    assert [heading["line_number"] for heading in structure.headings] == [1, 3, 7]
+
+
 def test_a_plan_that_would_drop_existing_chapter_names_is_upgraded(tmp_path: Path):
     (tmp_path / "01-chapter-1.md").write_text(
         "Poglavlje 1\n\nŠta vam je na umu?\n\nPrva rečenica.\n", encoding="utf-8"
