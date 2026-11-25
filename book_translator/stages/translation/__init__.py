@@ -27,7 +27,8 @@ The pieces:
     the Pydantic shape of the answer: ``{"translation": "..."}``;
 :mod:`~book_translator.stages.translation.prompts`
     the constant system prompt and the per-chunk prompt (glossary first, then the
-    previous translation's tail for continuity, then the source chunk);
+    translated target anchor and read-only source overlap for continuity, then the
+    source chunk);
 :mod:`~book_translator.stages.translation.translator`
     one model call, native structured output with a JSON-mode fallback, retries
     with the failure named, token accounting;

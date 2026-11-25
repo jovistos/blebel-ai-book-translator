@@ -13,8 +13,9 @@ Two prompts, one per chunk:
     answer is one JSON object with a single ``translation`` field.
 ``build_chunk_prompt``
     the variable half: the glossary rows first (what is already decided), then
-    the optional tail of the previous translation (continuity only), then the
-    source chunk itself (the evidence), and finally the one-line task.
+    the optional rolling continuity context (translated target anchor and read-only
+    source overlap), then the source chunk itself (the evidence), and finally the
+    one-line task.
 
 The order is the same contract as stage 4's: the decisions the model must obey
 come first, so it can read them before the text, and the text to act on comes
@@ -37,6 +38,8 @@ from book_translator.stages.glossary.prompts import language_name
 #: the prompt renderer cannot drift apart.
 GLOSSARY_HEADER = "## Glossary for this chunk — binding"
 CONTEXT_HEADER = "## Previous translated chunk — context only"
+PREV_SOURCE_HEADER = "## Preceding source context — read-only, do not translate"
+NEXT_SOURCE_HEADER = "## Following source context — read-only, do not translate"
 SOURCE_HEADER = "## Source text"
 TASK_HEADER = "## Your task"
 
@@ -163,9 +166,10 @@ context window, not by the author. Translate the words that are there. Do not co
 unfinished sentence, do not repeat what came before the chunk, and do not add an opening \
 or a closing line that the author did not write.
 
-When context from the previous translated chunk is provided, use it to ensure narrative \
-fluidity, consistency of tone, grammatical gender/number, and character register across \
-chunk seams. Never repeat, copy, or re-translate any text from the context block.
+When context blocks are provided, use them strictly for local continuity across chunk seams:
+- The translated target anchor (the final sentences of the previous translated chunk) shows you the immediate voice, tense, sentence cadence, and register to continue seamlessly.
+- The read-only source overlap (preceding/following paragraphs from the same chapter) provides narrative context to resolve cross-boundary pronouns, sentence rhythm, and transition phrases.
+Translate ONLY the target middle chunk under "Source text". Never repeat, copy, or translate any text from the read-only source context or translated anchor blocks.
 
 Rules, in order of importance:
 
@@ -230,6 +234,8 @@ def build_chunk_prompt(
     terms: Iterable[Any] = (),
     context_text: str = "",
     context_chapter_filename: str = "",
+    prev_source_text: str = "",
+    next_source_text: str = "",
     book_title: str = "",
 ) -> str:
     """The variable half: glossary, optional context, this chunk, and the task.
@@ -253,8 +259,8 @@ def build_chunk_prompt(
             prev_chap = context_chapter_filename.strip()
             header = f"## Previous translated chunk (end of previous chapter: {prev_chap}) — context only"
             note = (
-                f"The complete translation of the final chunk of the preceding chapter ({prev_chap}). "
-                "A new chapter begins here. This context is provided only to show you the established "
+                f"The final translated sentences from the preceding chapter ({prev_chap}). "
+                "A new chapter begins here. This translated anchor is provided only to show you the established "
                 "tone, register, names and narrative style from earlier in the book. Do not translate it "
                 "again, do not repeat it in your answer, and do not let it become part of this chapter's "
                 "translation:"
@@ -262,9 +268,10 @@ def build_chunk_prompt(
         else:
             header = CONTEXT_HEADER
             note = (
-                "The complete translation of the previous chunk. It is here only to show you the "
-                "voice, the names and the flow you are continuing. Do not translate it again, do not "
-                "repeat it in your answer, and do not let it become part of the translation:"
+                "The final sentences translated from the previous chunk. This translated anchor is here only to "
+                "show you the immediate voice, tense, sentence cadence, and transitional flow you are continuing. "
+                "Do not translate it again, do not repeat it in your answer, and do not let it become part "
+                "of the translation:"
             )
         context_block = f"""
 {header}
@@ -274,6 +281,30 @@ def build_chunk_prompt(
 {ctx_body}
 
 """
+    prev_source_block = ""
+    if prev_source_text.strip():
+        prev_source_block = f"""
+{PREV_SOURCE_HEADER}
+
+The final paragraphs of the preceding source chunk from this chapter. Use them as read-only \
+context to resolve cross-boundary pronouns, transition phrases, and sentence rhythm. Do not \
+translate this text, do not repeat it in your answer, and translate only the source text below:
+
+{prev_source_text.strip()}
+
+"""
+    next_source_block = ""
+    if next_source_text.strip():
+        next_source_block = f"""
+
+{NEXT_SOURCE_HEADER}
+
+The opening paragraphs of the next source chunk from this chapter. Use them as read-only context \
+to understand where the narrative flows across the seam. Do not translate this text now, and do \
+not include it in your output:
+
+{next_source_text.strip()}"""
+
     book_line = f'"{title}"' if title else "the book"
     return f"""## The book
 
@@ -289,10 +320,9 @@ The renderings below are fixed for this book. Use each one exactly as written; w
 {target} grammar needs a case ending, decline the name without changing its stem.
 
 {glossary_block}
-{context_block}
-{SOURCE_HEADER} ({source}) — translate this
+{context_block}{prev_source_block}{SOURCE_HEADER} ({source}) — translate this
 
-{source_text}
+{source_text}{next_source_block}
 
 {TASK_HEADER}
 
@@ -327,6 +357,8 @@ __all__ = [
     "CONTEXT_HEADER",
     "DEFAULT_STYLE_NOTE",
     "GLOSSARY_HEADER",
+    "NEXT_SOURCE_HEADER",
+    "PREV_SOURCE_HEADER",
     "SOURCE_HEADER",
     "TARGET_STYLE_NOTES",
     "TASK_HEADER",
