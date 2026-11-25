@@ -379,9 +379,15 @@ DEFAULT_TRANSLATION_ATTEMPTS = 3
 #: this, and the cap also stops a model that starts repeating itself.
 DEFAULT_TRANSLATION_MAX_TOKENS = 8_192
 #: Characters of the *previous* chunk's translation sent as context.
-#: Defaults to 24,000 chars (sending the whole previous chunk) so cross-chunk
-#: transitions retain stylistic and narrative continuity. Pass 0 to disable.
+#: Defaults to 24,000 chars so cross-chunk transitions retain stylistic and
+#: narrative continuity. Pass 0 to disable all rolling continuity context.
 DEFAULT_TRANSLATION_CONTEXT_CHARS = 24_000
+#: Number of preceding source chunk paragraphs to include as read-only context (same chapter).
+DEFAULT_TRANSLATION_PREV_SOURCE_PARAGRAPHS = 3
+#: Number of following source chunk paragraphs to include as read-only context (same chapter).
+DEFAULT_TRANSLATION_NEXT_SOURCE_PARAGRAPHS = 2
+#: Number of previous translated chunk sentences to include as target anchor.
+DEFAULT_TRANSLATION_ANCHOR_SENTENCES = 5
 #: Raw answer characters kept in the trace, enough to see a failure, not enough
 #: to turn the trace into a second manuscript.
 DEFAULT_TRANSLATION_RAW_CHARS = 2_000

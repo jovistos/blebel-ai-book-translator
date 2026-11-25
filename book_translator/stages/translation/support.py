@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,9 @@ from book_translator.core.coerce import as_int as _int
 from book_translator.core.constants import (
     CHAPTERS_DIRNAME,
     CHUNK_GLOSSARY_DIRNAME,
+    DEFAULT_TRANSLATION_ANCHOR_SENTENCES,
+    DEFAULT_TRANSLATION_NEXT_SOURCE_PARAGRAPHS,
+    DEFAULT_TRANSLATION_PREV_SOURCE_PARAGRAPHS,
     GLOSSARY_DIRNAME,
     GLOSSARY_FILENAME,
     TOC_SCAN_LINES,
@@ -32,6 +36,7 @@ from book_translator.documents.chapters import (
     is_toc_filename,
     translations_dir,
 )
+from book_translator.documents.images import strip_images
 from book_translator.documents.window import matter_kind_of_name
 from book_translator.documents.chunks import (
     ChunkInput,
@@ -48,6 +53,7 @@ from book_translator.documents.text import (
 )
 from book_translator.stages.analysis.toc import detect_toc_block
 from book_translator.stages.chunk_glossary.matching import clean_term, load_glossary, match_key
+from book_translator.stages.dictionary.sentences import split_sentences
 from book_translator.stages.postprocess.titles import (
     chapter_number,
     find_title_candidate,
@@ -377,13 +383,30 @@ def _load_existing_translation(record: ChunkTranslation, path: Path) -> None:
     record.log.append("reused: the chunk is already translated and unchanged")
 
 
-def _context_tail(text: str, size: int) -> str:
-    """The last ``size`` characters of the previous translation, cut at a word."""
+def _context_tail(
+    text: str,
+    size: int,
+    max_sentences: int = DEFAULT_TRANSLATION_ANCHOR_SENTENCES,
+) -> str:
+    """The last sentences (up to ``max_sentences``) and ``size`` characters of the previous translation."""
     if size <= 0 or not text:
         return ""
-    if len(text) <= size:
-        return text
-    tail = text[-size:]
+    stripped = text.strip()
+    if not stripped:
+        return ""
+    sentences = split_sentences(stripped)
+    if sentences:
+        selected = sentences[-max_sentences:]
+        first_sentence = selected[0]
+        pos = stripped.rfind(first_sentence)
+        candidate = stripped[pos:] if pos != -1 else " ".join(selected)
+    else:
+        candidate = stripped
+
+    if len(candidate) <= size:
+        return candidate
+
+    tail = candidate[-size:]
     newline = tail.find("\n")
     if 0 <= newline < size // 2:
         return tail[newline + 1 :]
@@ -391,6 +414,38 @@ def _context_tail(text: str, size: int) -> str:
     if 0 <= space < size // 2:
         return tail[space + 1 :]
     return tail
+
+
+def _tail_paragraphs(
+    text: str,
+    count: int = DEFAULT_TRANSLATION_PREV_SOURCE_PARAGRAPHS,
+) -> str:
+    """The last ``count`` paragraphs of source text, image markers stripped."""
+    if count <= 0 or not text:
+        return ""
+    clean = strip_images(text).strip()
+    if not clean:
+        return ""
+    paras = [b.strip() for b in re.split(r"\n\s*\n", clean) if b.strip()]
+    if not paras:
+        return ""
+    return "\n\n".join(paras[-count:])
+
+
+def _head_paragraphs(
+    text: str,
+    count: int = DEFAULT_TRANSLATION_NEXT_SOURCE_PARAGRAPHS,
+) -> str:
+    """The first ``count`` paragraphs of source text, image markers stripped."""
+    if count <= 0 or not text:
+        return ""
+    clean = strip_images(text).strip()
+    if not clean:
+        return ""
+    paras = [b.strip() for b in re.split(r"\n\s*\n", clean) if b.strip()]
+    if not paras:
+        return ""
+    return "\n\n".join(paras[:count])
 
 
 def _finish_record(record: ChunkTranslation, translation: str) -> None:
@@ -440,6 +495,8 @@ def _debug_payload(
     user_prompt: str,
     context_text: str,
     context_chapter_filename: str = "",
+    prev_source_text: str = "",
+    next_source_text: str = "",
     source_language: str,
     target_language: str,
     scope: str,
@@ -474,6 +531,10 @@ def _debug_payload(
                 context_chapter_filename
                 and context_chapter_filename != record.chunk.chapter_filename
             ),
+            "prev_source_text": prev_source_text,
+            "prev_source_chars": len(prev_source_text),
+            "next_source_text": next_source_text,
+            "next_source_chars": len(next_source_text),
         },
         "prompt": {
             "system": system_prompt,
