@@ -335,7 +335,7 @@ def build_parser(prog: str = "book_translator pipeline") -> argparse.ArgumentPar
         type=int,
         default=DEFAULT_TRANSLATION_CONTEXT_CHARS,
         help="stage 8: send up to N characters of the previous translation as continuity "
-        f"context (default: {DEFAULT_TRANSLATION_CONTEXT_CHARS}, whole previous chunk; pass 0 to disable)",
+        f"context (default: {DEFAULT_TRANSLATION_CONTEXT_CHARS}; pass 0 to disable)",
     )
     parser.add_argument(
         "--translate-provider",

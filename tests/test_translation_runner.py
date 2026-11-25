@@ -347,6 +347,72 @@ def test_context_chars_zero_disables_continuity_context(tmp_path: Path):
     assert "context only" not in first["user"]
     assert "context only" not in second["user"]
     assert "context only" not in third["user"]
+    assert "Preceding source context" not in first["user"]
+    assert "Preceding source context" not in second["user"]
+    assert "Preceding source context" not in third["user"]
+    assert "Following source context" not in first["user"]
+    assert "Following source context" not in second["user"]
+    assert "Following source context" not in third["user"]
+
+
+def test_rolling_context_windows_within_same_chapter(tmp_path: Path):
+    """Within the same chapter, middle chunk gets preceding + following source overlap and translated anchor."""
+    book = tmp_path / "book_multichunk"
+    chapters = book / "02-chapters"
+    chapters.mkdir(parents=True)
+    # Write a chapter with 3 paragraphs that will be cut into 3 chunks
+    (chapters / "01-long.md").write_text(
+        "Paragraph one is introductory.\n\n"
+        "Paragraph two has middle action.\n\n"
+        "Paragraph three concludes the scene.\n",
+        encoding="utf-8",
+    )
+    chunking = run_chunking(str(chapters), tokenizer="word", chunk_size=6)
+    assert chunking.ok is True
+    chunks = book / "05-chunks"
+    chunk_glossary = book / "06-chunk-glossary"
+    chunk_glossary.mkdir()
+    for entry in chunk_files(chunks):
+        name = str(entry["filename"])
+        (chunk_glossary / f"{name}.json").write_text(
+            json.dumps({"stage": "chunk-glossary", "chunk": {"filename": name}, "matched_terms": []}),
+            encoding="utf-8",
+        )
+
+    translator = FakeTranslator()
+    result = run_translation(str(chunks), translator=translator)
+    assert result.ok is True
+    assert len(translator.calls) == 3
+
+    first, second, third = translator.calls
+
+    # First chunk in chapter:
+    # - No preceding source overlap (start of chapter)
+    # - Has following source overlap (from chunk 2)
+    assert "Preceding source context" not in first["user"]
+    assert "Following source context" in first["user"]
+    assert "Paragraph two" in first["user"]
+
+    # Second chunk in chapter:
+    # - Has translated anchor from chunk 1
+    # - Has preceding source overlap from chunk 1
+    # - Has following source overlap from chunk 3
+    assert "context only" in second["user"]
+    assert "PREVEDENO: Paragraph one" in second["user"]
+    assert "Preceding source context" in second["user"]
+    assert "Paragraph one" in second["user"]
+    assert "Following source context" in second["user"]
+    assert "Paragraph three" in second["user"]
+
+    # Third chunk in chapter:
+    # - Has translated anchor from chunk 2
+    # - Has preceding source overlap from chunk 2
+    # - No following source overlap (end of chapter)
+    assert "context only" in third["user"]
+    assert "PREVEDENO: Paragraph two" in third["user"]
+    assert "Preceding source context" in third["user"]
+    assert "Paragraph two" in third["user"]
+    assert "Following source context" not in third["user"]
 
 
 def test_failed_chunk_clears_context_for_following_chunk(tmp_path: Path):

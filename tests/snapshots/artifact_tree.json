@@ -58,17 +58,17 @@
     "07-matter/_matter_manifest.json": "2db99c44daa29201a882bbd7db5235c2971c459de8002562b053b5da1e20e563",
     "07-matter/_matter_trace.json": "30546ebb306eacb94e2ac688e9a52008f30adcfd4764dbc845831e6d3d1fbcee",
     "07-matter/book-plan.json": "2a48f744af2a7547e17b7b4fdd4d3617d8d4db4cc443a075d59a607908e444e9",
-    "08-translation-prompts/00002-02-arrival-0000.md.json": "bb9892c80a245ab08c037e7fcf3786367e4c0715b047e33b5c62078562ee5eb3",
-    "08-translation-prompts/00002-02-arrival-0000.md.prompt.md": "717e742beecef40618dff455c381ce185fd55330c113bf2038af434a2455d6fe",
-    "08-translation-prompts/00003-03-the-storm-0000.md.json": "b6a9cf2fc4cbdd8eb0ec60d6082e6c7d294620bc3e18e702dc350f16d356c5c3",
-    "08-translation-prompts/00003-03-the-storm-0000.md.prompt.md": "2d0500ab7e5b4d29c6266c80f18d15f3e55f77d977ed71456eb6c90a95f36be3",
+    "08-translation-prompts/00002-02-arrival-0000.md.json": "fd7d21d1cf28322506537a194376f6982bdfb7e5df0b68062bbaf5b9c20213d2",
+    "08-translation-prompts/00002-02-arrival-0000.md.prompt.md": "edf9771753b70bb52e1804cd17ea8b3f72155bc84b4c1aca09e01f42c0f0fc95",
+    "08-translation-prompts/00003-03-the-storm-0000.md.json": "6f4e408b0e12f7fde016f53615a25e4030da2a56416d9db72206b51775c50936",
+    "08-translation-prompts/00003-03-the-storm-0000.md.prompt.md": "668b07feeb6bd51e2398367667544ae5e7406119af96b2495714d1ab47284db0",
     "08-translations/00000-00-title-page-0000.md": "bfe864772902de5b5c4ee4f73c4f35c8489b200bf90d98ad49e9aba35d1844ca",
     "08-translations/00001-01-preface-0000.md": "06731693fa61f31250413bb966c518184b7627dab8126d183f75c2781a45343b",
     "08-translations/00002-02-arrival-0000.md": "4e0aaba5966c7c1f445913ffeeda698b0013b573582addfe77d3ac04fb619bf4",
     "08-translations/00003-03-the-storm-0000.md": "cf44355103d02119bd069f0105c5802d9ddfaa62565120db456e7b6707f5583a",
     "08-translations/00004-04-notes-0000.md": "cdfa693a576b4fab922ec58796b1404fe481a82302a06076c677997f6c05ec56",
-    "08-translations/_translation_manifest.json": "828830fcb0c6bd8297ebf0dfab8ee5a6d395eda6c02553f5da265383ef8ac8db",
-    "08-translations/_translation_trace.json": "a86d91e70b3002776101bb406fb06d3b5c15f87266308014481f2ac28b8c7fc2",
+    "08-translations/_translation_manifest.json": "b0deebbec916b7005cf7fc5e84f4a7fbfeef9c0dddb3ce53f3769bc083719d70",
+    "08-translations/_translation_trace.json": "c11d403008e9d9d381be1a6039bbeb61d75a4aff28f0d96ed1b5b73165298e20",
     "09-translated-chapters/00-title-page.md": "bfe864772902de5b5c4ee4f73c4f35c8489b200bf90d98ad49e9aba35d1844ca",
     "09-translated-chapters/01-preface.md": "06731693fa61f31250413bb966c518184b7627dab8126d183f75c2781a45343b",
     "09-translated-chapters/02-arrival.md": "4e0aaba5966c7c1f445913ffeeda698b0013b573582addfe77d3ac04fb619bf4",
@@ -91,5 +91,5 @@
     "_epub_manifest.json": "a8a1f49dc6dd64af482781600fd936c7af84a649da4531eca67c3eb442c877b8",
     "_epub_trace.json": "acf678e5eb05fb2e2d0912a375991e343a5e1d3ada6d503bd454811c0aa17e4f"
   },
-  "root": "c5015f8a192d5a9f87735b2bdc7f2cca7d5fdcc31d676f9173822829612aa40b"
+  "root": "b8dbdf4956612f77c7087f06374c91e69107b7d68022cf7936b8685a0b6ae822"
 }
