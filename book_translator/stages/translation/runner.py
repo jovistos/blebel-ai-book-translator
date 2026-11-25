@@ -23,10 +23,11 @@ localized chunks to the same ``07-translations/`` folder with a different prompt
 **without** the dictionary.
 
 **The order matters.** Chunks are visited in reading order, one model call at a
-time, because each call is handed the tail of the previous translation when
-continuity context is enabled and because a run that is interrupted leaves a
-readable prefix of the book. The loop is a plain ``for``, not a pool: chunk 137's
-text does not exist until chunk 136 has been translated.
+time, because each call is handed rolling continuity context (the translated
+target anchor and read-only source overlap) when continuity context is enabled
+and because a run that is interrupted leaves a readable prefix of the book. The
+loop is a plain ``for``, not a pool: chunk 137's text does not exist until chunk
+136 has been translated.
 
 **The glossary is per chunk.** Stage 6 wrote ``matched_terms`` for exactly the
 entities a chunk mentions; that list is put in the prompt verbatim. Point
@@ -60,9 +61,12 @@ from typing import Any
 from book_translator.core.constants import (
     DEFAULT_SOURCE_LANGUAGE,
     DEFAULT_TARGET_LANGUAGE,
+    DEFAULT_TRANSLATION_ANCHOR_SENTENCES,
     DEFAULT_TRANSLATION_ATTEMPTS,
     DEFAULT_TRANSLATION_CONTEXT_CHARS,
     DEFAULT_TRANSLATION_MAX_TOKENS,
+    DEFAULT_TRANSLATION_NEXT_SOURCE_PARAGRAPHS,
+    DEFAULT_TRANSLATION_PREV_SOURCE_PARAGRAPHS,
 )
 from book_translator.core.run import RunContext
 from book_translator.documents.manifest import load_translation_manifest
@@ -113,6 +117,9 @@ def run_translation(
     method: str = "auto",
     max_tokens: int | None = DEFAULT_TRANSLATION_MAX_TOKENS,
     context_chars: int = DEFAULT_TRANSLATION_CONTEXT_CHARS,
+    prev_source_paragraphs: int = DEFAULT_TRANSLATION_PREV_SOURCE_PARAGRAPHS,
+    next_source_paragraphs: int = DEFAULT_TRANSLATION_NEXT_SOURCE_PARAGRAPHS,
+    anchor_sentences: int = DEFAULT_TRANSLATION_ANCHOR_SENTENCES,
     save: bool = True,
     dry_run: bool = False,
     limit: int | None = None,
@@ -170,6 +177,9 @@ def run_translation(
         method=method,
         max_tokens=max_tokens,
         context_chars=context_chars,
+        prev_source_paragraphs=prev_source_paragraphs,
+        next_source_paragraphs=next_source_paragraphs,
+        anchor_sentences=anchor_sentences,
         save=save,
         dry_run=dry_run,
         limit=limit,

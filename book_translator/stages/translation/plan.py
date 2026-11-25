@@ -12,9 +12,12 @@ from book_translator.core.constants import (
     CHAPTERS_DIRNAME,
     DEFAULT_SOURCE_LANGUAGE,
     DEFAULT_TARGET_LANGUAGE,
+    DEFAULT_TRANSLATION_ANCHOR_SENTENCES,
     DEFAULT_TRANSLATION_ATTEMPTS,
     DEFAULT_TRANSLATION_CONTEXT_CHARS,
     DEFAULT_TRANSLATION_MAX_TOKENS,
+    DEFAULT_TRANSLATION_NEXT_SOURCE_PARAGRAPHS,
+    DEFAULT_TRANSLATION_PREV_SOURCE_PARAGRAPHS,
     TRANSLATION_GLOSSARY_SCOPES,
     TRANSLATION_METHODS,
 )
@@ -78,6 +81,10 @@ class TranslationPlan:
     clock: Clock
     resolved_chunk_glossary: Path
     resolved_glossary: Path
+    all_inputs: list[ChunkInput] = field(default_factory=list)
+    prev_source_paragraphs: int = DEFAULT_TRANSLATION_PREV_SOURCE_PARAGRAPHS
+    next_source_paragraphs: int = DEFAULT_TRANSLATION_NEXT_SOURCE_PARAGRAPHS
+    anchor_sentences: int = DEFAULT_TRANSLATION_ANCHOR_SENTENCES
     book_rows: list[GlossaryRow] = field(default_factory=list)
     system_prompt: str = ""
     previous_manifest: dict[str, Any] = field(default_factory=dict)
@@ -114,6 +121,9 @@ def prepare_translation(
     method: str = "auto",
     max_tokens: int | None = DEFAULT_TRANSLATION_MAX_TOKENS,
     context_chars: int = DEFAULT_TRANSLATION_CONTEXT_CHARS,
+    prev_source_paragraphs: int = DEFAULT_TRANSLATION_PREV_SOURCE_PARAGRAPHS,
+    next_source_paragraphs: int = DEFAULT_TRANSLATION_NEXT_SOURCE_PARAGRAPHS,
+    anchor_sentences: int = DEFAULT_TRANSLATION_ANCHOR_SENTENCES,
     save: bool = True,
     dry_run: bool = False,
     limit: int | None = None,
@@ -222,6 +232,10 @@ def prepare_translation(
             chunk_glossary_path or "", source_dir
         ),
         resolved_glossary=Path(),
+        all_inputs=list(all_inputs),
+        prev_source_paragraphs=max(0, int(prev_source_paragraphs)),
+        next_source_paragraphs=max(0, int(next_source_paragraphs)),
+        anchor_sentences=max(1, int(anchor_sentences)),
         toc_titles=dict(
             discover_translated_toc_titles(
                 chunks_path, out_dir=out_dir, chapter_files=chapter_files

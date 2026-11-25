@@ -25,11 +25,13 @@ from .support import (
     _context_tail,
     _debug_payload,
     _finish_record,
+    _head_paragraphs,
     _last_reused_translation,
     _load_existing_translation,
     _preceding_translation,
     _previous_usage,
     _snapshot_manifest,
+    _tail_paragraphs,
     _totals,
     _update_debug_answer,
     _write_prompt_files,
@@ -64,6 +66,8 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
         plan.inputs, plan.out_dir
     )
     completed = 0
+    all_chunks = plan.all_inputs or plan.inputs
+    all_chunks_by_index = {c.global_index: c for c in all_chunks}
 
     for position, (chunk, is_reused) in enumerate(
         zip(plan.inputs, plan.reused, strict=True), start=1
@@ -80,10 +84,36 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
 
         # Pictures are not continuity context: drop them so the model cannot
         # copy an image from the previous chunk into this one.
-        context_text = _context_tail(
-            strip_images(previous_translation), plan.context_size
-        )
-        context_chapter = previous_chapter if context_text else ""
+        if plan.context_size > 0:
+            context_text = _context_tail(
+                strip_images(previous_translation),
+                plan.context_size,
+                max_sentences=plan.anchor_sentences,
+            )
+            context_chapter = previous_chapter if context_text else ""
+
+            # Preceding source overlap (same chapter only)
+            prev_source_text = ""
+            if chunk.chunk_index > 0 and chunk.global_index > 0:
+                prev_cand = all_chunks_by_index.get(chunk.global_index - 1)
+                if prev_cand and prev_cand.chapter_filename == chunk.chapter_filename:
+                    prev_source_text = _tail_paragraphs(
+                        prev_cand.text, count=plan.prev_source_paragraphs
+                    )
+
+            # Following source overlap (same chapter only)
+            next_source_text = ""
+            next_cand = all_chunks_by_index.get(chunk.global_index + 1)
+            if next_cand and next_cand.chapter_filename == chunk.chapter_filename:
+                next_source_text = _head_paragraphs(
+                    next_cand.text, count=plan.next_source_paragraphs
+                )
+        else:
+            context_text = ""
+            context_chapter = ""
+            prev_source_text = ""
+            next_source_text = ""
+
         record = ChunkTranslation(
             chunk=chunk,
             terms=terms,
@@ -209,6 +239,8 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
             terms=terms,
             context_text=context_text,
             context_chapter_filename=context_chapter,
+            prev_source_text=prev_source_text,
+            next_source_text=next_source_text,
             book_title=plan.title,
         )
         record.debug = _debug_payload(
@@ -217,6 +249,8 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
             user_prompt=user_prompt,
             context_text=context_text,
             context_chapter_filename=context_chapter,
+            prev_source_text=prev_source_text,
+            next_source_text=next_source_text,
             source_language=plan.source_language,
             target_language=plan.target_language,
             scope=plan.scope,
