@@ -150,6 +150,6 @@ Supplies matched entities directly to translation prompts:
 ## 3. Auditing & Prompt Tracing
 
 `book-translator` guarantees that no translation output is an inscrutable "black box":
-* **`08-translation-prompts/<chunk>.md.json`**: Contains the full payload sent to the LLM client, including system instructions, formatted terminology tables, preceding translation context, source markdown chunk, and raw model output.
+* **`08-translation-prompts/<chunk>.md.json`**: Contains the full payload sent to the LLM client, including system instructions, formatted terminology tables, rolling continuity context (translated target anchor and read-only source overlap), source markdown chunk, and raw model output.
 * **`08-translation-prompts/<chunk>.md.prompt.md`**: Human-readable markdown rendition of the prompt for rapid manual inspection.
 * **`_agent_trace.json`**: Records every LangGraph tool invocation, argument payload, and validation rejection during agent execution.

@@ -50,7 +50,10 @@ Front and back matter frequently feature images containing source-language typog
 * **Prompt Assembly:**
   1. System prompt enforcing tone, style, and Markdown preservation rules.
   2. Targeted glossary terms from Stage 6 (`matched_terms`).
-  3. Preceding translation context (whole previous chunk by default, up to 24,000 characters) to preserve sentence flow, voice, and pronoun/register continuity. When crossing a chapter boundary, the context is clearly denoted as the end of the previous chapter. Pass `--context-chars 0` to disable.
+  3. Rolling Context Windows (Local Continuity):
+     - **Translated Target Anchor:** The final 3–5 sentences of the already translated previous chunk (up to 24,000 characters) to anchor immediate voice, tense, cadence, and transitional flow. When crossing a chapter boundary, the anchor is clearly denoted as the end of the previous chapter.
+     - **Read-Only Source Overlap:** The last 2–3 paragraphs of the preceding source chunk and the first 1–2 paragraphs of the next source chunk (restricted to chunks within the same chapter) to maintain pronoun resolution, rhythm, and sentence flow across chunk seams without hallucination.
+     - Pass `--context-chars 0` to disable all rolling continuity context.
   4. The source chunk text.
 * **Schema Validation & Self-Healing:** The model is queried using `StructuredCaller` for `{"translation": "..."}`. If the model outputs an apology, an unescaped markdown fence, or identical untranslated text, it is retried with the exact error named.
 * **TOC-Guided Chapter Titles on Beginning Chunks:** On each chapter's beginning chunk (`chunk_index == 0`), Stage 8 checks for a translated Table of Contents (from Stage 7 front-matter localization). When present:
