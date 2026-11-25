@@ -15,6 +15,8 @@ import pytest
 from book_translator.stages.translation.prompts import (
     CONTEXT_HEADER,
     GLOSSARY_HEADER,
+    NEXT_SOURCE_HEADER,
+    PREV_SOURCE_HEADER,
     SOURCE_HEADER,
     TASK_HEADER,
     build_chunk_prompt,
@@ -184,6 +186,38 @@ def test_context_from_same_chapter_uses_standard_header():
     assert CONTEXT_HEADER in prompt
     assert "A new chapter begins here" not in prompt
     assert "The journey begins." in prompt
+
+
+def test_source_overlap_blocks_are_included_when_provided():
+    prompt = _prompt(
+        prev_source_text="Last paragraph of previous chunk.",
+        next_source_text="First paragraph of next chunk.",
+    )
+    assert PREV_SOURCE_HEADER in prompt
+    assert "Last paragraph of previous chunk." in prompt
+    assert NEXT_SOURCE_HEADER in prompt
+    assert "First paragraph of next chunk." in prompt
+    # Check ordering: GLOSSARY < PREV_SOURCE < SOURCE < NEXT_SOURCE < TASK
+    assert (
+        prompt.index(GLOSSARY_HEADER)
+        < prompt.index(PREV_SOURCE_HEADER)
+        < prompt.index(SOURCE_HEADER)
+        < prompt.index(NEXT_SOURCE_HEADER)
+        < prompt.index(TASK_HEADER)
+    )
+
+
+def test_source_overlap_blocks_omitted_when_empty():
+    prompt = _prompt(prev_source_text="", next_source_text="")
+    assert PREV_SOURCE_HEADER not in prompt
+    assert NEXT_SOURCE_HEADER not in prompt
+
+
+def test_system_prompt_instructs_rolling_context_and_read_only_boundaries():
+    prompt = build_system_prompt("en", "sr")
+    assert "translated target anchor" in prompt
+    assert "read-only source overlap" in prompt
+    assert 'Translate ONLY the target middle chunk under "Source text"' in prompt
 
 
 def test_an_empty_glossary_keeps_the_block_and_explains_it():
