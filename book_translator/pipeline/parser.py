@@ -11,7 +11,10 @@ import argparse
 import sys
 
 from ..core.constants import (
+    CANONARC_PROFILES,
     CHUNK_GLOSSARY_SCORERS,
+    DEFAULT_CANONARC_PROFILE,
+    DEFAULT_CANONARC_TIMELINE,
     DEFAULT_CHUNK_GLOSSARY_CANDIDATES,
     DEFAULT_CHUNK_GLOSSARY_MIN_TERM_CHARS,
     DEFAULT_CHUNK_GLOSSARY_SCORER,
@@ -631,6 +634,35 @@ def build_parser(prog: str = "book_translator pipeline") -> argparse.ArgumentPar
         action="store_true",
         dest="interactive",
         help="pause for human confirmation and review at key checkpoints (glossary, front matter, postprocess)",
+    )
+    parser.add_argument(
+        "--canonarc-profile",
+        choices=CANONARC_PROFILES,
+        default=DEFAULT_CANONARC_PROFILE,
+        help="enable CanonArc narrative memory & QA across stages 4 and 8 "
+        "('off' = legacy default; 'lexicon' = non-fiction/glossary, "
+        "'state' = register & mood tracking, 'full' = voice bank + episodes; "
+        "automatically skips stage 6 chunk-glossary when enabled)",
+    )
+    parser.add_argument(
+        "--canonarc-db",
+        default=None,
+        help="path to canonarc.sqlite (default: <book>/canonarc.sqlite)",
+    )
+    parser.add_argument(
+        "--canonarc-timeline",
+        default=DEFAULT_CANONARC_TIMELINE,
+        help=f"CanonArc timeline/branch to translate on (default: {DEFAULT_CANONARC_TIMELINE})",
+    )
+    parser.add_argument(
+        "--series-bible",
+        default=None,
+        help="optional Step-0 Series Bible (bible.json or glossary.csv) for Book 2+ continuity",
+    )
+    parser.add_argument(
+        "--no-canonarc-audit",
+        action="store_true",
+        help="disable pre-commit CanonArc draft auditing & auto-repair retries in stage 8",
     )
     return parser
 

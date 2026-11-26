@@ -109,10 +109,17 @@ def print_banner(driver: PipelineDriver, phases: list[str]) -> None:
             f"{driver.args.chunk_size:,} tokens · tokenizer {driver.args.chunk_tokenizer}",
         )
     if not driver.chunk_glossary_enabled:
-        console.kv(
-            "stage 6",
-            "chunk glossary switched off — remove --no-chunk-glossary to run it",
-        )
+        if driver.options.stage.canonarc_profile != "off":
+            console.kv(
+                "stage 6",
+                f"chunk glossary skipped — CanonArc ({driver.options.stage.canonarc_profile}) "
+                "supplies per-chunk terminology",
+            )
+        else:
+            console.kv(
+                "stage 6",
+                "chunk glossary switched off — remove --no-chunk-glossary to run it",
+            )
     else:
         console.kv(
             "match",
@@ -127,7 +134,7 @@ def print_banner(driver: PipelineDriver, phases: list[str]) -> None:
         console.kv(
             "translate",
             f"{driver.args.source_language} → {driver.args.target_language} · "
-            f"glossary {driver.args.translate_glossary_scope} · "
+            f"glossary {driver.options.stage.glossary_scope} · "
             f"limit {driver.translate_limit if driver.translate_limit else 'all chunks'}",
         )
     if not driver.matter_enabled:

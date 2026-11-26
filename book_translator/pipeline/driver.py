@@ -460,6 +460,12 @@ class PipelineDriver(PhaseExecutionMixin):
                     "the translation, or --start-at concatenate"
                 )
                 continue
+            if name == "chunk_glossary" and self.options.stage.canonarc_profile != "off":
+                self.console.info(
+                    f"  · chunk_glossary: skipped — CanonArc ({self.options.stage.canonarc_profile}) "
+                    "supplies per-chunk terminology"
+                )
+                continue
             flag = {
                 "preprocess": "--no-preprocess",
                 "dictionary": "--with-dictionary",
@@ -516,7 +522,10 @@ class PipelineDriver(PhaseExecutionMixin):
                         "  · skipped: no chunk files — run the chunk phase first"
                     )
                     continue
-                if not has_chunk_glossary_files(self.chunk_glossary_out):
+                if (
+                    self.options.stage.glossary_scope == "chunk"
+                    and not has_chunk_glossary_files(self.chunk_glossary_out)
+                ):
                     record.ok = True
                     record.summary = "skipped — no per-chunk glossary to send"
                     self.console.info(
