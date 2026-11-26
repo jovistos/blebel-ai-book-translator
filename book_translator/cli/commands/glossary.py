@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from book_translator.core.constants import (
+    CANONARC_PROFILES,
+    DEFAULT_CANONARC_PROFILE,
     DEFAULT_GLOSSARY_ATTEMPTS,
     DEFAULT_GLOSSARY_CHUNK_CHARS,
     DEFAULT_SOURCE_LANGUAGE,
@@ -176,6 +178,23 @@ def add_parser(sub: Any) -> None:
         help="chapter text folder to read (default: 03-preprocessed/ when it covers "
         "the window, else 02-chapters/); overrides --out",
     )
+    p_gloss.add_argument(
+        "--canonarc-profile",
+        choices=CANONARC_PROFILES,
+        default=DEFAULT_CANONARC_PROFILE,
+        help="build the Step-0 Series Bible via CanonArc instead of the legacy "
+        "glossary builder ('off' = legacy default, 'lexicon'/'state'/'full' = CanonArc)",
+    )
+    p_gloss.add_argument(
+        "--canonarc-db",
+        default=None,
+        help="path to canonarc.sqlite (default: data/output/<book>/canonarc.sqlite)",
+    )
+    p_gloss.add_argument(
+        "--series-bible",
+        default=None,
+        help="seed Step 0 from an earlier book's Series Bible (bible.json or glossary.csv)",
+    )
     p_gloss.set_defaults(func=cmd_glossary)
 
 
@@ -261,6 +280,9 @@ def cmd_glossary(args: argparse.Namespace) -> int:
             dry_run=args.dry_run,
             limit=limit,
             progress=None if args.quiet else _glossary_progress,
+            canonarc_profile=getattr(args, "canonarc_profile", DEFAULT_CANONARC_PROFILE),
+            canonarc_db=getattr(args, "canonarc_db", None),
+            series_bible=getattr(args, "series_bible", None),
         )
     except ConfigError as exc:
         print(f"error: {config_error or exc}", file=sys.stderr)

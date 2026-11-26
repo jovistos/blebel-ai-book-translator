@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from book_translator.core.constants import (
+    CANONARC_PROFILES,
+    DEFAULT_CANONARC_PROFILE,
+    DEFAULT_CANONARC_TIMELINE,
     DEFAULT_SOURCE_LANGUAGE,
     DEFAULT_TARGET_LANGUAGE,
     DEFAULT_TRANSLATION_ATTEMPTS,
@@ -220,6 +223,34 @@ def add_parser(sub: Any) -> None:
         default=None,
         help="chapter text folder to read (default: 03-preprocessed/ when it covers "
         "the window, else 02-chapters/); overrides --out",
+    )
+    p_tr.add_argument(
+        "--canonarc-profile",
+        choices=CANONARC_PROFILES,
+        default=DEFAULT_CANONARC_PROFILE,
+        help="enable CanonArc narrative memory & QA in stage 8 "
+        "('off' = legacy default, 'lexicon' = non-fiction/glossary, "
+        "'state' = register & mood tracking, 'full' = voice bank + episodes)",
+    )
+    p_tr.add_argument(
+        "--canonarc-db",
+        default=None,
+        help="path to canonarc.sqlite (default: data/output/<book>/canonarc.sqlite)",
+    )
+    p_tr.add_argument(
+        "--canonarc-timeline",
+        default=DEFAULT_CANONARC_TIMELINE,
+        help=f"CanonArc timeline/branch to translate on (default: {DEFAULT_CANONARC_TIMELINE})",
+    )
+    p_tr.add_argument(
+        "--series-bible",
+        default=None,
+        help="optional Step-0 Series Bible (bible.json or glossary.csv) for Book 2+ continuity",
+    )
+    p_tr.add_argument(
+        "--no-canonarc-audit",
+        action="store_true",
+        help="disable pre-commit CanonArc draft auditing & auto-repair retries in stage 8",
     )
     p_tr.set_defaults(func=cmd_translate)
 
@@ -473,6 +504,11 @@ def cmd_translate(args: argparse.Namespace) -> int:
             write_prompts=not args.no_prompts,
             progress=bar.finish if bar is not None else None,
             chunk_start=bar.start if bar is not None else None,
+            canonarc_profile=getattr(args, "canonarc_profile", DEFAULT_CANONARC_PROFILE),
+            canonarc_db=getattr(args, "canonarc_db", None),
+            canonarc_timeline=getattr(args, "canonarc_timeline", DEFAULT_CANONARC_TIMELINE),
+            canonarc_audit_draft=not bool(getattr(args, "no_canonarc_audit", False)),
+            series_bible=getattr(args, "series_bible", None),
         )
     except ConfigError as exc:
         print(f"error: {config_error or exc}", file=sys.stderr)

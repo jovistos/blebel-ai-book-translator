@@ -11,6 +11,7 @@ import sys
 
 from book_translator.core.errors import ConfigError, ToolError
 
+from .commands.audit import add_parser as add_audit_parser
 from .commands.bind import add_parser as add_bind_parser
 from .commands.chunk import add_parser as add_chunk_parser
 from .commands.chunk_glossary import add_parser as add_chunk_glossary_parser
@@ -69,6 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_chunk_glossary_parser(sub)
     add_matter_parser(sub)
     add_translate_parser(sub)
+    add_audit_parser(sub)
     add_concatenate_parser(sub)
     add_postprocess_parser(sub)
     add_openings_parser(sub)
