@@ -75,6 +75,19 @@ Front and back matter frequently feature images containing source-language typog
 * `data/output/<book>/08-translation-prompts/<chunk>.md.prompt.md`
 * `data/output/<book>/08-translations/_translation_manifest.json`
 
+#### CanonArc Transactional Translation & Pre-Commit QA (`--canonarc-profile lexicon|state|full`)
+When [**CanonArc**](https://github.com/jovistos/canonarc) (`https://github.com/jovistos/canonarc`) is enabled (`--canonarc-profile` or `--glossary-scope canonarc`), Stage 8 wraps each body chunk in `CanonArcEngine.step_transaction(step=chunk.global_index + 1, ...)`:
+* **Dynamic Context (`TranslationPreset`):** Replaces the flat Stage 6 term list with structured binding character state, `Vi`/`ti` directed registers, terminology, relevant episodes, and Voice Bank anchors while preserving your local seam overlap.
+* **Pre-Commit QA + Auto-Repair Loop (`tx.audit_draft`):** Deterministically audits every draft before saving (`ExonymLeakRule`, `TargetTermComplianceRule`, `ScriptConsistencyRule`, `PlaceholderPreservationRule`, `UntranslatedSourceRule`, `OmissionGuardRule`, plus register rules in `state`/`full`). On error, retries automatically with `report.format_repair_instructions()` (disable with `--no-canonarc-audit`).
+* **State, Voice & Chapter Consolidation:** `state` and `full` profiles commit per-chunk state deltas (`tx.extract_and_commit`); `full` also harvests dialogue anchors (`tx.harvest_voice`) and runs chapter-boundary `consolidate_chapter()`.
+* **Causal Resume & Branching:** `--resume` runs `engine.plan_resume(..., apply_rollback=True)` to cleanly roll back SQLite state if an earlier chunk changed; `--canonarc-timeline <name>` forks an isolated zero-copy branch for A/B testing models or prompts.
+* **Provenance:** Merges `tx.to_trace_dict()` under the `"canonarc"` key of `08-translation-prompts/<chunk>.md.json`.
+
+### Post-Translation Continuity Audit (`book-translator audit`)
+Run deterministic book-wide QA over `05-chunks/` and `08-translations/` against `canonarc.sqlite` (also works on legacy books by auto-ingesting `04-glossary/glossary.json` into Step 0):
+* Detects exonym leaks, misspelled target terms, script drift, broken placeholders, omissions, register flips, and near-duplicate entities (`find_duplicate_candidates()`).
+* Writes `09-audit-report.json`, `09-audit-report.txt`, and `09-audit-report.csv` in the book folder. Pass `--fail-on-error` to gate CI/packaging scripts.
+
 ---
 
 ## Stage 9: Chapter Assembly (`book_translator.stages.assembly`)

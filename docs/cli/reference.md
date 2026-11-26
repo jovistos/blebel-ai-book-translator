@@ -30,7 +30,12 @@ book-translator-pipeline [BOOK] [OPTIONS]
 | `--cpu` | Force CPU-only mode for NER backends (CLASSLA/Stanza), bypassing GPU checks. |
 | `--json` | Emit execution report as a single structured JSON object on stdout (no progress narration). |
 | `--quiet` | Suppress stage banner narration and print only warnings and errors. |
-| `--llm <stage>.<field>=<val>` | Override any model parameter for a specific stage (e.g. `--llm split.model=gpt-4o`). |
+| `--llm <stage>.<field>=<val>` | Override any model parameter for a specific stage (e.g. `--llm split.model=gpt-4o`, `--llm canonarc.provider=lmstudio`). |
+| `--canonarc-profile <mode>` | Enable [CanonArc](https://github.com/jovistos/canonarc) narrative memory & QA (`off`, `lexicon`, `state`, `full`). Automatically skips Stage 6 when enabled. |
+| `--canonarc-db <path>` | Custom path to `canonarc.sqlite` (default: `<book>/canonarc.sqlite`). |
+| `--canonarc-timeline <name>` | CanonArc timeline/branch to translate on (default: `main`; forks zero-copy branches for A/B testing). |
+| `--series-bible <path>` | Seed Step 0 from an earlier book's exported `bible.json` or `glossary.csv` for multi-book continuity. |
+| `--no-canonarc-audit` | Disable pre-commit CanonArc draft auditing & automatic repair retries in Stage 8. |
 
 ---
 
@@ -69,6 +74,20 @@ If chapters are already translated and postprocessed, package the book directly:
 book-translator-pipeline "MyBook.md" --start-at epub
 ```
 
+### E. Translate with CanonArc Narrative Memory & Continuity QA
+Powered by [**CanonArc**](https://github.com/jovistos/canonarc) (`https://github.com/jovistos/canonarc`):
+```bash
+# Non-fiction (Series Bible + inflection-aware lookup + pre-commit QA, skips Stage 6):
+book-translator-pipeline "MyBook.epub" --with-translate --canonarc-profile lexicon
+
+# Fiction with Vi/ti register & mood tracking (or `full` for Voice Bank + Episodes):
+book-translator-pipeline "Novel.epub" --with-translate --canonarc-profile state \
+  --series-bible data/output/Book1/04-glossary/bible.json
+
+# Run standalone continuity & localization QA audit across translated chunks:
+book-translator audit "Novel.epub" --fail-on-error
+```
+
 ---
 
 ## 3. Modular Stage Subcommands: `book-translator`
@@ -87,7 +106,8 @@ Each stage can be executed independently using `book-translator <command> [OPTIO
 | **`chunk`** | 5 | Cut chapters into reversible, paragraph-preserving chunks in `05-chunks/`. |
 | **`chunk-glossary`** | 6 | Tag chunks with NER and fuzzy-match terms against the glossary in `06-chunk-glossary/`. |
 | **`matter`** | 7 | Localize front/back matter (web-search title, BleBel credit) and recreate matter images multimodally (requires multimodal model) in `07-matter/` and `08-translations/`. |
-| **`translate`** | 8 | Translate body chunks using their specific glossary in `08-translations/`. |
+| **`translate`** | 8 | Translate body chunks using their specific glossary or CanonArc (`--glossary-scope canonarc` / `--canonarc-profile`) in `08-translations/`. |
+| **`audit`** | QA | Run deterministic CanonArc continuity & localization QA over `05-chunks/` and `08-translations/`, exporting `09-audit-report.{json,txt,csv}`. |
 | **`concatenate`**| 9 | Reassemble translated chunks back into whole chapters in `09-translated-chapters/`. |
 | **`postprocess`**| 10 | Harmonize translated chapter titles and table of contents in `10-postprocessed-chapters/`. |
 | **`openings`** | Gate | Audit and repair chapter opening lines (strip stray numbers, duplicate titles). Final phase of Stages 3 and 10. |

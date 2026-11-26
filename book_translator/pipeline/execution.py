@@ -1264,7 +1264,10 @@ class PhaseExecutionMixin:
                 f"no chunk files in {rel(self.chunks_out)} — run chunk first",
                 summary="no chunks to translate",
             )
-        if not has_chunk_glossary_files(self.chunk_glossary_out):
+        glossary_scope = self.options.stage.glossary_scope
+        if glossary_scope == "chunk" and not has_chunk_glossary_files(
+            self.chunk_glossary_out
+        ):
             console.info(
                 f"  · skipped: no per-chunk glossary in {rel(self.chunk_glossary_out)} — "
                 "run the chunk_glossary phase first"
@@ -1274,7 +1277,7 @@ class PhaseExecutionMixin:
                 {"missing_chunk_glossary": str(self.chunk_glossary_out)},
             )
         glossary_path = self.glossary_out / GLOSSARY_FILENAME
-        if args.translate_glossary_scope == "book" and not glossary_path.is_file():
+        if glossary_scope == "book" and not glossary_path.is_file():
             console.info(
                 f"  · skipped: no book glossary at {rel(glossary_path)} — run the "
                 "dictionary/glossary phase first, or use --translate-glossary-scope chunk"
@@ -1285,7 +1288,12 @@ class PhaseExecutionMixin:
             )
 
         console.kv("input", rel(self.chunks_out))
-        console.kv("glossary", rel(self.chunk_glossary_out) + f"  ({args.translate_glossary_scope})")
+        if glossary_scope == "canonarc":
+            console.kv("glossary", f"CanonArc ({self.options.stage.canonarc_profile})")
+        elif glossary_scope == "book":
+            console.kv("glossary", rel(glossary_path) + "  (book)")
+        else:
+            console.kv("glossary", rel(self.chunk_glossary_out) + f"  ({glossary_scope})")
         console.kv("output", rel(self.translations_out))
         console.kv("prompts", rel(self.translation_prompts_out))
         console.kv("languages", f"{args.source_language} → {args.target_language}")

@@ -2,7 +2,7 @@
 
 The **blebel-ai-book-translator** (`book-translator`) repository provides an industrial-grade translation pipeline that turns long, complex books (EPUB, text-based PDF, or Markdown) into publisher-quality translated EPUB 3 books and Markdown editions.
 
-Rather than feeding entire manuscripts into monolithic LLM prompts or relying on unstructured chat completions, `book-translator` implements a **staged, verifiable agentic pipeline** combining **specialized LangGraph state machine agents** with **rigorous deterministic funnels**.
+Rather than feeding entire manuscripts into monolithic LLM prompts or relying on unstructured chat completions, `book-translator` implements a **staged, verifiable agentic pipeline** combining **specialized LangGraph state machine agents**, **rigorous deterministic funnels**, and optional [**CanonArc**](https://github.com/jovistos/canonarc) narrative memory & continuity QA.
 
 ---
 
@@ -121,6 +121,7 @@ classDiagram
 * **LangGraph Agents:** Used when heuristics alone are insufficient to resolve ambiguous semantic layout (e.g., distinguishing a printed book title at the top of a page from an internal section header, or synthesizing publisher-grade front matter).
 * **Deterministic Funnels:** Used wherever mathematical or string-exact precision is required. Chunker, fuzzy dictionary matcher, chunk assembler, and EPUB compiler never invoke an LLM.
 * **Structured LLM Stages:** Single-purpose, schema-enforced Pydantic invocation loops (`StructuredCaller` in [book_translator/core/llm.py](../../book_translator/core/llm.py)) with automatic retries and JSON-mode fallback.
+* **Narrative Memory & Continuity QA ([CanonArc](https://github.com/jovistos/canonarc)):** Optional single-file SQLite world-state engine (`canonarc.sqlite`, powered by [`canonarc`](https://github.com/jovistos/canonarc)) that replaces static per-chunk NER lookup (Stage 6) with Series Bible bootstrapping (Stage 4), dynamic inflection/register/voice/episode context and pre-commit QA auto-repair (Stage 8), and deterministic book-wide auditing (`book-translator audit`).
 
 ---
 

@@ -30,6 +30,8 @@ from book_translator.stages.dictionary.reduce import DEFAULT_EXAMPLE_LIMIT
 from book_translator.stages.dictionary.unique import DEFAULT_UNIQUE_EXAMPLES
 
 from ..core.constants import (
+    DEFAULT_CANONARC_PROFILE,
+    DEFAULT_CANONARC_TIMELINE,
     DEFAULT_CHUNK_GLOSSARY_CANDIDATES,
     DEFAULT_CHUNK_GLOSSARY_MIN_TERM_CHARS,
     DEFAULT_CHUNK_GLOSSARY_SCORER,
@@ -159,8 +161,12 @@ class PhaseSelection:
             GLOSSARY_ENABLED and dictionary and not _get(ns, "no_glossary", False)
         )
         chunk = bool(CHUNK_ENABLED and not _get(ns, "no_chunk", False))
+        canonarc_profile = str(_get(ns, "canonarc_profile", DEFAULT_CANONARC_PROFILE)).strip().lower()
         chunk_glossary = bool(
-            CHUNK_GLOSSARY_ENABLED and chunk and not _get(ns, "no_chunk_glossary", False)
+            CHUNK_GLOSSARY_ENABLED
+            and chunk
+            and not _get(ns, "no_chunk_glossary", False)
+            and canonarc_profile == "off"
         )
         translate = bool(
             (TRANSLATE_ENABLED or _get(ns, "with_translate", False))
@@ -340,6 +346,12 @@ class StageOptions:
     epub_cover: str | None = None
     force_convert: bool = False
     images: bool = True
+    # canonarc
+    canonarc_profile: str = DEFAULT_CANONARC_PROFILE
+    canonarc_db: str | None = None
+    canonarc_timeline: str = DEFAULT_CANONARC_TIMELINE
+    canonarc_audit_draft: bool = True
+    series_bible: str | None = None
     ns: Any = None
 
     @classmethod
@@ -365,6 +377,11 @@ class StageOptions:
         glossary_scope = _first(
             ns, ("translate_glossary_scope", "glossary_scope"), "chunk"
         )
+        canonarc_profile = str(
+            _get(ns, "canonarc_profile", DEFAULT_CANONARC_PROFILE)
+        ).strip().lower()
+        if canonarc_profile != "off" and str(glossary_scope) == "chunk":
+            glossary_scope = "canonarc"
         translation_attempts = _first(
             ns, ("translate_attempts", "max_attempts"), DEFAULT_TRANSLATION_ATTEMPTS
         )
@@ -469,6 +486,13 @@ class StageOptions:
             epub_cover=cover,
             force_convert=bool(_get(ns, "force_convert", False)),
             images=bool(_get(ns, "images", True)),
+            canonarc_profile=canonarc_profile,
+            canonarc_db=_get(ns, "canonarc_db", None),
+            canonarc_timeline=str(
+                _get(ns, "canonarc_timeline", DEFAULT_CANONARC_TIMELINE)
+            ),
+            canonarc_audit_draft=not bool(_get(ns, "no_canonarc_audit", False)),
+            series_bible=_get(ns, "series_bible", None),
             ns=ns,
         )
 
@@ -579,6 +603,10 @@ class StageOptions:
             "chapter_start": runtime.chapter_start,
             "clock": runtime.clock,
         }
+        if self.canonarc_profile != "off" or self.canonarc_db or self.series_bible:
+            kwargs["canonarc_profile"] = self.canonarc_profile
+            kwargs["canonarc_db"] = self.canonarc_db
+            kwargs["series_bible"] = self.series_bible
         return positional, kwargs
 
     def _call_preprocess(self, runtime: StageRuntime, write_manifest: bool, write_prompts: bool, chapter_limit: int | None):
@@ -690,6 +718,17 @@ class StageOptions:
             "chunk_start": runtime.chunk_start,
             "clock": runtime.clock,
         }
+        if (
+            self.canonarc_profile != "off"
+            or self.glossary_scope == "canonarc"
+            or self.canonarc_db
+            or self.series_bible
+        ):
+            kwargs["canonarc_profile"] = self.canonarc_profile
+            kwargs["canonarc_db"] = self.canonarc_db
+            kwargs["canonarc_timeline"] = self.canonarc_timeline
+            kwargs["canonarc_audit_draft"] = self.canonarc_audit_draft
+            kwargs["series_bible"] = self.series_bible
         return positional, kwargs
 
     def _call_concatenate(self, runtime: StageRuntime, write_manifest: bool, write_prompts: bool, chapter_limit: int | None):

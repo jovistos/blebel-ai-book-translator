@@ -7,14 +7,16 @@
 [![Python 3.11 - 3.13](https://img.shields.io/badge/python-3.11_--_3.13-3776AB.svg?style=flat&logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg?style=flat)](LICENSE)
 [![LangGraph Multi-Agent](https://img.shields.io/badge/LangGraph-Agents-8b5cf6.svg?style=flat)](https://github.com/langchain-ai/langgraph)
+[![Narrative Memory: CanonArc](https://img.shields.io/badge/CanonArc-Narrative%20Memory-f59e0b.svg?style=flat)](https://github.com/jovistos/canonarc)
 [![Local LLM: LM Studio](https://img.shields.io/badge/LM%20Studio-Offline%20Ready-blueviolet.svg?style=flat)](https://lmstudio.ai/)
 [![Tests: 800+ Offline](https://img.shields.io/badge/tests-800%2B%20passed-10b981.svg?style=flat)](tests/)
 [![Architecture: Hybrid](https://img.shields.io/badge/Architecture-Agents%20%2B%20Funnels-blue.svg?style=flat)](#the-blebel-hybrid-architecture)
 
-**Turn full-length books into consistent translations through staged, verifiable AI agents and deterministic funnels.**
+**Turn full-length books into consistent translations through staged, verifiable AI agents, deterministic funnels, and [CanonArc](https://github.com/jovistos/canonarc) narrative memory.**
 
 [Quickstart](#quickstart) •
 [Why Agents?](#the-messy-reality-of-books-why-agents-win) •
+[CanonArc Memory](#narrative-memory--continuity-qa-canonarc) •
 [Interactive Wizard](#interactive-cli-wizard) •
 [Model Cost Routing](#multi-llm-configuration--cost-optimization) •
 [Documentation Portal](docs/README.md) •
@@ -44,8 +46,8 @@ Translating an entire 80,000+ word book is one of the hardest NLP challenges in 
    Four autonomous agents tackle the fuzzy, unpredictable tasks—discovering true chapter boundaries (`Split Agent`), scrubbing OCR headers and page damage (`Preprocess Agent`), researching and adapting front/back matter (`Matter Agent`), and harmonizing titles and TOC alignment (`Postprocess Agent`)—**all without ever reading the sensitive body prose**.
 2. **Deterministic Funnels for Zero-Drift Guarantees:**  
    Exact slicing, Named Entity Recognition (NER), fuzzy dictionary retrieval, chunk assembly, and EPUB packaging run through verifiable, deterministic Python code with **zero LLM intervention**.
-3. **Entity-Locked Translation:**  
-   A unified book glossary is compiled in reading order. Before translating each paragraph chunk, exact and fuzzy entity matchers lock character names, family titles, and specialized terms, preventing identity and terminology drift across all chapters.
+3. **Entity-Locked Translation & [CanonArc](https://github.com/jovistos/canonarc) Narrative Memory:**  
+   A unified book glossary is compiled in reading order. Before translating each paragraph chunk, exact and fuzzy entity matchers lock character names, family titles, and specialized terms—or, with [**CanonArc**](https://github.com/jovistos/canonarc) enabled, a single-file SQLite narrative memory engine tracks Series Bibles, inflections, `Vi`/`ti` registers, Voice Bank anchors, episodic memory, and pre-commit QA auto-repair across entire books and multi-book series.
 
 ---
 
@@ -55,6 +57,7 @@ Translating an entire 80,000+ word book is one of the hardest NLP challenges in 
 | :--- | :--- | :--- |
 | ⚡ **Full Markdown Lifecycle** | Input: `EPUB`, `PDF`, `TXT`, or `MD`. Processing: `Markdown`. Output: `Markdown` + `EPUB 3`. | Clean, transparent, human-readable intermediate text at every single stage. You can inspect or edit any chapter with standard text tools. |
 | 🔒 **Entity-Locked Glossary** | NLP NER (`CLASSLA` / `Stanza`) extracts entities; structured LLM assigns translations; `rapidfuzz` matches them per chunk. | Character names, places, and terminology stay 100% consistent from page 1 to the final epilogue. |
+| 🧩 **[CanonArc](https://github.com/jovistos/canonarc) Narrative Memory & QA** | Powered by [CanonArc](https://github.com/jovistos/canonarc): optional single-file SQLite world-state engine (`canonarc.sqlite`) with Series Bible bootstrapping, `Vi`/`ti` register tracking, Voice Bank, Episodic Memory, and pre-commit QA auto-repair. | Eliminates Stage 6 NER overhead, enforces locked transliterations & script consistency automatically, and carries character bibles across multi-book series. |
 | 🧠 **Granular LLM Cost Routing** | Assign different models and providers to individual stages in `book_translator.toml`. | Route cheap/fast models (e.g. DeepSeek Flash, Gemini Flash) to structural tasks, and frontier models or local offline LLMs (LM Studio) to translation. |
 | ⏯️ **Pause, Resume & Chapter Subsets** | Durable manifests track every step. Run `--skip-if-present`, or test with `--first-chapters 3`. | Never lose progress when an API times out. Preview translation tone on 3 chapters before spending budget on an 80-chapter volume. |
 | 📊 **Real-Time Token & Cost Auditing** | Live console meters track prompt tokens, completion tokens, LLM calls, and per-chapter timings. | Full transparency into API spending. Run `--dry-run` to inspect token budgets without spending a cent. |
@@ -101,11 +104,11 @@ flowchart TD
 | **1** | **Convert** | `docling` | Converts EPUB/PDF/TXT to clean Markdown and extracts book illustrations. | `01-markdown/` + `images/` |
 | **2** | **Split** | LangGraph Agent | Discovers chapter beginnings without reading prose; performs byte-exact cuts. | `02-chapters/` |
 | **3** | **Preprocess** | LangGraph Agent | Eliminates running headers, orphan page numbers, and OCR scanning noise. | `03-preprocessed/` |
-| **4** | **Dictionary & Glossary** | CLASSLA / Stanza + LLM | Funnels sentences, identifies named entities (PER, LOC, ORG), and builds locked glossary. | `04-reduced/`, `04-reduced-unique/` & `04-glossary/` |
+| **4** | **Dictionary & Glossary** | CLASSLA / Stanza + LLM / [CanonArc](https://github.com/jovistos/canonarc) | Funnels sentences, identifies named entities (PER, LOC, ORG), and builds locked glossary or CanonArc Series Bible. | `04-reduced/`, `04-reduced-unique/` & `04-glossary/` |
 | **5** | **Chunk** | `chonkie` | Recursively cuts chapters into ~1,000-token chunks at natural paragraph boundaries. | `05-chunks/` |
-| **6** | **Chunk Glossary** | `rapidfuzz` | Filters and attaches *only* the glossary terms relevant to each chunk (zero LLM waste). | `06-chunk-glossary/` |
+| **6** | **Chunk Glossary** | `rapidfuzz` *(skipped with CanonArc)* | Filters and attaches *only* the glossary terms relevant to each chunk (zero LLM waste; bypassed automatically when CanonArc is active). | `06-chunk-glossary/` |
 | **7** | **Matter** | LangGraph Agent + Multimodal Model | Localizes title, foreword, bio, credits BleBel, prunes imprint, and recreates cover/plates multimodally (multimodal model required). | `07-matter/` + `08-translations/` |
-| **8** | **Translate** | DeepSeek / LM Studio | Translates chunks with strict JSON schema, entity locking, and prompt auditing. | `08-translations/` |
+| **8** | **Translate** | DeepSeek / LM Studio (+ [CanonArc](https://github.com/jovistos/canonarc)) | Translates chunks with strict JSON schema, entity locking, optional CanonArc narrative memory & pre-commit QA, and prompt auditing. | `08-translations/` |
 | **9** | **Assemble** | Deterministic | Reassembles translated chunks back into complete, formatted chapters. | `09-translated-chapters/` |
 | **10**| **Postprocess** | LangGraph Agent | Verifies chapter titles, TOC headings, and opening paragraph formatting. | `10-postprocessed-chapters/` |
 | **11**| **Bind** | Deterministic | Concatenates all localized chapters into a single unified Markdown file. | `11-translated-book.md` |
@@ -137,6 +140,10 @@ source .venv_book_translator/bin/activate
 # Install all dependencies and the local package in one command
 # (--no-deps bypasses classla's outdated torch<=2.6 pin, as requirements.txt is already fully frozen)
 pip install --no-deps -r requirements.txt -e .
+
+# Optional: install CanonArc for narrative memory, Series Bible, and continuity QA
+# Repository: https://github.com/jovistos/canonarc
+pip install -e ".[canonarc]"
 ```
 
 ### 2. Configure Credentials
@@ -238,6 +245,34 @@ book-translator-pipeline "MyBook.epub" --dry-run
 
 ---
 
+## Narrative Memory & Continuity QA (`canonarc`)
+
+BleBel utilizes [**CanonArc**](https://github.com/jovistos/canonarc) (`https://github.com/jovistos/canonarc`) as its optional narrative memory, Series Bible, and continuity QA engine (install via `pip install canonarc` or `pip install -e ".[canonarc]"`). It stores a book's narrative state in a single `data/output/<book>/canonarc.sqlite` file and is available from both the CLI and the **Interactive Wizard** (`book-translator wizard`):
+
+| `--canonarc-profile` | Active Tiers | What Changes | Best For |
+| :--- | :---: | :--- | :--- |
+| **`off`** *(default)* | — | Legacy pipeline (`glossary.json` + Stage 6 per-chunk NER). | Backward compatibility |
+| **`lexicon`** | 1 + 4 | Stage 4 builds a Step 0 Series Bible (`bible.json` + `glossary.csv` + inflections); **Stage 6 is skipped**; Stage 8 resolves terms/aliases dynamically and runs pre-commit QA (`ExonymLeak`, `TargetTermCompliance`, `ScriptConsistency`, `PlaceholderPreservation`, `OmissionGuard`) with automatic repair retries. Zero extra extraction LLM calls. | Non-fiction, psychology, technical books |
+| **`state`** | 1–4 | Everything in `lexicon` + per-chunk character mood, alias/epithet, and directed `Vi`/`ti` register & tone tracking. | Standard novels |
+| **`full`** | 1–6 | Everything in `state` + Tier 5 Gated Voice Bank (dialogue voice stability) + Tier 6 Episodic Memory (plot beats, flashback safety, chapter consolidation). | Complex fiction, mysteries, multi-book series |
+
+```bash
+# Non-fiction with Series Bible + pre-commit QA (automatically skips Stage 6):
+book-translator-pipeline "MyBook.epub" --with-translate --canonarc-profile lexicon
+
+# Novel with Vi/ti register & mood tracking:
+book-translator-pipeline "Novel.epub" --with-translate --canonarc-profile state
+
+# Book 2 in a series inheriting Book 1's locked characters & places:
+book-translator-pipeline "Book2.epub" --with-translate --canonarc-profile full \
+  --series-bible data/output/Book1/04-glossary/bible.json
+
+# Run a standalone post-translation continuity & localization QA audit:
+book-translator audit "Novel.epub" --fail-on-error
+```
+
+---
+
 ## Multi-LLM Configuration & Cost Optimization
 
 Books are long, and calling frontier models for simple tasks is needlessly expensive. BleBel allows you to **mix and match models per stage** in `book_translator.toml`:
@@ -264,6 +299,10 @@ model = "deepseek-flash"
 [llm.dictionary]
 provider = "claude"
 model = "anthropic/claude-haiku-5-5"
+
+# Optional CanonArc Narrative Memory & Series Bible extractor:
+[llm.canonarc]
+model = "deepseek-flash"
 
 # Stage 7 (Matter Image Recreation): Multimodal model with native image generation
 # (Note: Gemini 3.8 Flash is text-only; an image-capable model is required here)

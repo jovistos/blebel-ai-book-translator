@@ -132,6 +132,14 @@ def run_translation(
     progress: ProgressHook | None = None,
     chunk_start: ChunkStartHook | None = None,
     clock: Clock = time.perf_counter,
+    canonarc_profile: str = "off",
+    canonarc_db: str | Path | None = None,
+    canonarc_timeline: str = "main",
+    canonarc_engine: Any = None,
+    canonarc_settings: Any = None,
+    canonarc_audit_draft: bool = True,
+    canonarc_audit_rules: Sequence[Any] | None = None,
+    series_bible: str | Path | None = None,
 ) -> TranslationResult:
     """Translate the chunks of one book, in reading order, one call at a time.
 
@@ -193,6 +201,14 @@ def run_translation(
         clock=clock,
         context=context,
         translator_factory=make_translator,
+        canonarc_profile=canonarc_profile,
+        canonarc_db=canonarc_db,
+        canonarc_timeline=canonarc_timeline,
+        canonarc_engine=canonarc_engine,
+        canonarc_settings=canonarc_settings,
+        canonarc_audit_draft=canonarc_audit_draft,
+        canonarc_audit_rules=canonarc_audit_rules,
+        series_bible=series_bible,
     )
     context.limited = plan.limited
     if plan.dry_run:

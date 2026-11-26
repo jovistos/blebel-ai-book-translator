@@ -131,6 +131,7 @@ STAGES: dict[str, str] = {
     "split": "stage 2 — the routing agent",
     "preprocess": "stage 3 — the per-chapter cleaning agent",
     "dictionary": "stage 4 — the glossary extractor",
+    "canonarc": "narrative memory extractor & bible builder (canonarc)",
     "matter": "stage 7 — the front/back matter agent",
     "matter_image": "stage 7 — multimodal matter image recreation",
     "translate": "stage 8 — the chunk translator",
@@ -143,6 +144,7 @@ DEFAULT_STAGE = "split"
 #: Friendly names accepted in a config section or a ``--llm`` switch.
 STAGE_ALIASES = {
     "glossary": "dictionary",
+    "memory": "canonarc",
     "translation": "translate",
     "pre_process": "preprocess",
     "post_process": "postprocess",

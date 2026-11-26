@@ -36,7 +36,7 @@ def _requirement_lines(path: Path) -> list[str]:
 def test_the_expected_extras_exist() -> None:
     extras = _metadata()["project"]["optional-dependencies"]
 
-    assert set(extras) == {"convert", "dictionary", "chunk", "epub", "dev"}
+    assert set(extras) == {"convert", "dictionary", "chunk", "epub", "canonarc", "dev"}
     # The dev extra must be enough to run the offline suite, which exercises the
     # chunking and EPUB stages for real.
     dev_names = {item.split(">=")[0].split("==")[0] for item in extras["dev"]}

@@ -78,6 +78,11 @@ def execute_glossary(
     chapter_start: ChapterStartHook | None = None,
     clock: Clock = time.perf_counter,
     extractor_factory=make_extractor,
+    canonarc_profile: str = "off",
+    canonarc_db: str | Path | None = None,
+    series_bible: str | Path | None = None,
+    canonarc_client: Any = None,
+    inflection_generator: Any = None,
 ) -> GlossaryResult:
     """Build the glossary of one book, one chapter at a time, first to last.
 
@@ -126,6 +131,31 @@ def execute_glossary(
     # current manifest, ``source_path`` in older ones.
     source_file = str(manifest.get("source_file") or manifest.get("source_path") or "")
     title = book_title or _book_title(source_file, source_dir)
+
+    if str(canonarc_profile or "off").strip().lower() != "off" or canonarc_client is not None:
+        from .canonarc_build import execute_glossary_canonarc
+
+        return execute_glossary_canonarc(
+            plans=plans,
+            source_dir=source_dir,
+            sentences_path=sentences_path,
+            out_dir=out_dir,
+            source_file=source_file,
+            title=title,
+            source_language=source_language,
+            target_language=target_language,
+            canonarc_profile=canonarc_profile,
+            canonarc_db=canonarc_db,
+            series_bible=series_bible,
+            canonarc_client=canonarc_client,
+            inflection_generator=inflection_generator,
+            settings=settings,
+            settings_factory=settings_factory,
+            save=save,
+            dry_run=dry_run,
+            limited=limited,
+            context=context,
+        )
 
     chosen_settings = {
         "sentences": sentences,

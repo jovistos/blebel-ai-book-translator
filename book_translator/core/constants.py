@@ -397,8 +397,27 @@ DEFAULT_TRANSLATION_RAW_CHARS = 2_000
 #: the schema; ``structured`` insists on the schema; ``json`` starts in JSON mode.
 TRANSLATION_METHODS: tuple[str, ...] = ("auto", "structured", "json")
 #: Where the glossary rows sent with a chunk come from: stage 6's per-chunk
-#: ``matched_terms`` (default) or the whole of ``glossary.json``.
-TRANSLATION_GLOSSARY_SCOPES: tuple[str, ...] = ("chunk", "book")
+#: ``matched_terms`` (default), the whole of ``glossary.json``, or dynamic
+#: retrieval from ``canonarc.sqlite``.
+TRANSLATION_GLOSSARY_SCOPES: tuple[str, ...] = ("chunk", "book", "canonarc")
+
+# --------------------------------------------------------------------------- #
+# CanonArc narrative memory & continuity QA
+# --------------------------------------------------------------------------- #
+
+#: Single-file SQLite narrative memory database living in the book folder.
+CANONARC_DB_FILENAME = "canonarc.sqlite"
+#: Canonical JSON Series Bible exported alongside glossary.json / glossary.csv.
+CANONARC_BIBLE_JSON_FILENAME = "bible.json"
+#: Supported CanonArc tier profiles (``off`` disables CanonArc).
+CANONARC_PROFILES: tuple[str, ...] = ("off", "lexicon", "state", "full")
+DEFAULT_CANONARC_PROFILE = "off"
+DEFAULT_CANONARC_TIMELINE = "main"
+
+#: Post-translation continuity audit reports written to the book folder.
+AUDIT_REPORT_JSON_FILENAME = "09-audit-report.json"
+AUDIT_REPORT_TEXT_FILENAME = "09-audit-report.txt"
+AUDIT_REPORT_CSV_FILENAME = "09-audit-report.csv"
 
 # --------------------------------------------------------------------------- #
 # Front/back matter localization (the stage before translation)

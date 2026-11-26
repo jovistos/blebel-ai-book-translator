@@ -54,7 +54,8 @@ max_retries = 3
 
 # Granular per-stage overrides:
 # Available stage sections: [llm.split], [llm.preprocess], [llm.dictionary],
-#                          [llm.matter], [llm.matter_image], [llm.translate], [llm.postprocess]
+#                          [llm.canonarc], [llm.matter], [llm.matter_image],
+#                          [llm.translate], [llm.postprocess]
 
 [llm.split]
 model = "deepseek-flash"
@@ -63,6 +64,10 @@ model = "deepseek-flash"
 model = "deepseek-flash"
 
 [llm.dictionary]
+model = "deepseek-flash"
+
+# Optional CanonArc Series Bible & per-chunk state extractor (https://github.com/jovistos/canonarc):
+[llm.canonarc]
 model = "deepseek-flash"
 
 # Stage 7: Matter localization and multimodal matter image recreation

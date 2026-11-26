@@ -135,6 +135,13 @@ Stage 4 brings together entity sentence reduction (`dictionary` command) and LLM
 * `data/output/<book>/04-glossary/glossary.md` (Human-readable markdown table)
 * `data/output/<book>/04-glossary/_glossary_manifest.json`
 
+#### CanonArc Series Bible Mode (`--canonarc-profile lexicon|state|full`)
+When [**CanonArc**](https://github.com/jovistos/canonarc) (`https://github.com/jovistos/canonarc`) is enabled, Stage 4b feeds the same `04-reduced-unique/` chapters into `canonarc.bootstrap_bible()` at `step=0` (with content-addressed caching under `04-glossary/.canonarc_cache/`):
+* Stores rich entities (`target_name`, `gender`, `declension`, `notes`, `kind`), aliases/epithets, and optional batched inflections in `data/output/<book>/canonarc.sqlite`.
+* Supports **Book 2+ continuity** via `--series-bible <path/to/book1/bible.json|glossary.csv>`.
+* Exports `04-glossary/bible.json` (lossless), `04-glossary/glossary.csv` (Excel BOM + provenance), `04-glossary/glossary.md`, and a backward-compatible `04-glossary/glossary.json`.
+* Any manual edits in `glossary.csv` or `bible.json` are synced back idempotently (`sync_bible_if_changed`) before Stage 8 runs.
+
 ---
 
 ## Stage 5: Reversible Chunking (`book_translator.stages.chunking`)
@@ -190,3 +197,6 @@ flowchart LR
 ### Artifacts Written
 * `data/output/<book>/06-chunk-glossary/<chunk>.md.json` (One JSON file per chunk)
 * `data/output/<book>/06-chunk-glossary/_chunk_glossary_manifest.json`
+
+> [!NOTE]
+> **Automatically Skipped Under [CanonArc](https://github.com/jovistos/canonarc):** When `--canonarc-profile` is set to `lexicon`, `state`, or `full`, Stage 6 is bypassed automatically. Stage 8 resolves entities, aliases, and inflections dynamically per chunk directly from `canonarc.sqlite`.

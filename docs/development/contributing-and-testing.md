@@ -20,9 +20,13 @@ source .venv_book_translator/bin/activate
 
 # Install all dependencies and local package in one command
 pip install --no-deps -r requirements.txt -e .
+
+# Optional: install CanonArc for narrative memory, Series Bible, and continuity QA
+# https://github.com/jovistos/canonarc
+pip install -e ".[canonarc]"
 ```
 
-All required runtime and development dependencies (testing, linting, typing, conversion, dictionary NER, chunking, and EPUB packaging) are pinned and included in `requirements.txt`.
+All required runtime and development dependencies (testing, linting, typing, conversion, dictionary NER, chunking, and EPUB packaging) are pinned and included in `requirements.txt`. Optional narrative memory and continuity QA are provided by [**CanonArc**](https://github.com/jovistos/canonarc).
 
 ---
 

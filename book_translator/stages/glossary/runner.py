@@ -99,6 +99,11 @@ def run_glossary(
     progress: ProgressHook | None = None,
     chapter_start: ChapterStartHook | None = None,
     clock: Clock = time.perf_counter,
+    canonarc_profile: str = "off",
+    canonarc_db: str | None = None,
+    series_bible: str | None = None,
+    canonarc_client: Any = None,
+    inflection_generator: Any = None,
 ) -> GlossaryResult:
     """Build the glossary of one book, one chapter at a time, first to last.
 
@@ -146,6 +151,11 @@ def run_glossary(
         chapter_start=chapter_start,
         clock=clock,
         extractor_factory=make_extractor,
+        canonarc_profile=canonarc_profile,
+        canonarc_db=canonarc_db,
+        series_bible=series_bible,
+        canonarc_client=canonarc_client,
+        inflection_generator=inflection_generator,
     )
 
 
