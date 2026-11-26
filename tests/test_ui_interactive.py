@@ -95,6 +95,7 @@ def test_wizard_language_selection_custom(monkeypatch: pytest.MonkeyPatch, capsy
         "1",     # provider: 1
         "de",    # source language: German
         "fr",    # destination language: French
+        "4",     # canonarc profile: off
         "",      # first chapters: full book
         "n",     # pause at checkpoints
         "n",     # skip-if-present
@@ -124,6 +125,7 @@ def test_wizard_language_selection_default(monkeypatch: pytest.MonkeyPatch, caps
         "1",     # provider: 1
         "",      # source language: keep default 'en'
         "",      # destination language: keep default 'sr'
+        "4",     # canonarc profile: off
         "",      # chapters
         "n",     # checkpoints
         "n",     # skip
@@ -151,6 +153,7 @@ def test_wizard_language_selection_case_insensitive(monkeypatch: pytest.MonkeyPa
         "1",          # provider: 1
         "ES",         # source language uppercase
         "JA-LATN",    # destination language uppercase
+        "4",          # canonarc profile: off
         "",           # chapters
         "n",          # checkpoints
         "n",          # skip
