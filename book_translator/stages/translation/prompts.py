@@ -232,6 +232,7 @@ def build_chunk_prompt(
     source_language: str,
     target_language: str,
     terms: Iterable[Any] = (),
+    canonarc_context: str = "",
     context_text: str = "",
     context_chapter_filename: str = "",
     prev_source_text: str = "",
@@ -248,7 +249,16 @@ def build_chunk_prompt(
     source = language_name(source_language)
     target = language_name(target_language)
     title = (book_title or "").strip()
-    glossary_block = render_glossary(terms, target_language=target_language)
+    if canonarc_context.strip():
+        terminology_section = canonarc_context.strip()
+    else:
+        glossary_block = render_glossary(terms, target_language=target_language)
+        terminology_section = (
+            f"{GLOSSARY_HEADER}\n\n"
+            f"The renderings below are fixed for this book. Use each one exactly as written; when "
+            f"{target} grammar needs a case ending, decline the name without changing its stem.\n\n"
+            f"{glossary_block}"
+        )
     chapter = chapter_filename.strip() or "(chapter unknown)"
     context_block = ""
     if context_text.strip():
@@ -314,12 +324,7 @@ not include it in your output:
 
 Chunk {chunk_index} of {total_chunks} · chapter {chapter} · file {chunk_filename}.
 
-{GLOSSARY_HEADER}
-
-The renderings below are fixed for this book. Use each one exactly as written; when \
-{target} grammar needs a case ending, decline the name without changing its stem.
-
-{glossary_block}
+{terminology_section}
 {context_block}{prev_source_block}{SOURCE_HEADER} ({source}) — translate this
 
 {source_text}{next_source_block}

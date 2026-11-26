@@ -100,6 +100,15 @@ class TranslationPlan:
     settings: Any = None
     settings_payload: dict[str, Any] = field(default_factory=dict)
     toc_titles: dict[str, str] = field(default_factory=dict)
+    canonarc_profile: str = "off"
+    canonarc_db: Path | None = None
+    canonarc_timeline: str = "main"
+    canonarc_engine: Any = None
+    canonarc_owns_engine: bool = False
+    canonarc_audit_draft: bool = True
+    canonarc_audit_rules: list[Any] = field(default_factory=list)
+    canonarc_sync_summary: dict[str, Any] = field(default_factory=dict)
+    canonarc_resume_plan: Any = None
 
 
 def prepare_translation(
@@ -137,6 +146,14 @@ def prepare_translation(
     clock: Clock,
     context: RunContext,
     translator_factory: Callable[..., ChunkTranslator] = make_translator,
+    canonarc_profile: str = "off",
+    canonarc_db: str | Path | None = None,
+    canonarc_timeline: str = "main",
+    canonarc_engine: Any = None,
+    canonarc_settings: Any = None,
+    canonarc_audit_draft: bool = True,
+    canonarc_audit_rules: Sequence[Any] | None = None,
+    series_bible: str | Path | None = None,
 ) -> TranslationPlan:
     scope = str(glossary_scope or "chunk").strip().lower()
     if scope not in TRANSLATION_GLOSSARY_SCOPES:
@@ -144,6 +161,15 @@ def prepare_translation(
             f"unknown glossary scope {glossary_scope!r}; pick one of "
             f"{', '.join(TRANSLATION_GLOSSARY_SCOPES)}"
         )
+    profile = str(canonarc_profile or "off").strip().lower()
+    if scope == "canonarc" and profile == "off":
+        profile = "lexicon"
+    use_canonarc = profile != "off" or canonarc_engine is not None
+    if use_canonarc:
+        from book_translator.core.canonarc import normalize_canonarc_profile
+
+        profile = normalize_canonarc_profile(profile if profile != "off" else "lexicon")
+        scope = "canonarc"
     method = str(method or "auto").strip().lower()
     if method not in TRANSLATION_METHODS:
         raise ToolError(
@@ -248,7 +274,46 @@ def prepare_translation(
         return plan
 
     plan.resolved_glossary = resolve_glossary_path(glossary_path, source_dir)
-    if scope == "chunk":
+    if use_canonarc:
+        from book_translator.core.canonarc import (
+            build_translation_audit_rules,
+            canonarc_db_path,
+            make_canonarc_engine,
+            sync_bible_into_engine,
+        )
+
+        plan.canonarc_profile = profile
+        plan.canonarc_timeline = str(canonarc_timeline or "main").strip() or "main"
+        plan.canonarc_db = canonarc_db_path(source_dir, canonarc_db)
+        plan.canonarc_audit_draft = bool(canonarc_audit_draft)
+        if not dry_run:
+            if canonarc_engine is not None:
+                plan.canonarc_engine = canonarc_engine
+                plan.canonarc_owns_engine = False
+            else:
+                plan.canonarc_engine = make_canonarc_engine(
+                    plan.canonarc_db,
+                    profile=profile,
+                    settings=canonarc_settings or settings,
+                    cache_dir=plan.canonarc_db.parent / ".canonarc_cache",
+                    timeline_id=plan.canonarc_timeline,
+                )
+                plan.canonarc_owns_engine = True
+            plan.canonarc_sync_summary = sync_bible_into_engine(
+                plan.canonarc_engine,
+                plan.resolved_glossary,
+                target_language=plan.target_language,
+                series_bible=series_bible,
+                step=0,
+            )
+            if plan.canonarc_audit_draft:
+                plan.canonarc_audit_rules = (
+                    list(canonarc_audit_rules)
+                    if canonarc_audit_rules is not None
+                    else build_translation_audit_rules(plan.target_language)
+                )
+        plan.book_rows = []
+    elif scope == "chunk":
         if not has_chunk_glossary_files(plan.resolved_chunk_glossary):
             raise ToolError(
                 f"no per-chunk glossary in {plan.resolved_chunk_glossary} — run "
@@ -319,6 +384,21 @@ def prepare_translation(
         else False
         for chunk in inputs
     ]
+    if resume_enabled and plan.canonarc_engine is not None and not dry_run:
+        step_hashes = [
+            (chunk.global_index + 1, plan.resume_keys[chunk.filename]) for chunk in inputs
+        ]
+        resume_plan = plan.canonarc_engine.plan_resume(
+            step_hashes,
+            timeline_id=plan.canonarc_timeline,
+            apply_rollback=True,
+        )
+        plan.canonarc_resume_plan = resume_plan
+        reusable_steps = set(resume_plan.reusable_steps)
+        plan.reused = [
+            is_reused and ((chunk.global_index + 1) in reusable_steps)
+            for chunk, is_reused in zip(inputs, plan.reused, strict=True)
+        ]
     plan.resumed = bool(resume_enabled)
     plan.pending = [
         chunk for chunk, is_reused in zip(inputs, plan.reused, strict=True) if not is_reused
@@ -404,4 +484,8 @@ def prepare_translation(
         "json_only": bool(getattr(translator, "json_only", False)),
         "toc_titles_count": len(plan.toc_titles),
     }
+    if use_canonarc:
+        plan.settings_payload["canonarc_profile"] = plan.canonarc_profile
+        plan.settings_payload["canonarc_timeline"] = plan.canonarc_timeline
+        plan.settings_payload["canonarc_db"] = str(plan.canonarc_db) if plan.canonarc_db else None
     return plan
