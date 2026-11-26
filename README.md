@@ -4,13 +4,13 @@
 
 <br/>
 
-[![Python 3.11 - 3.13](https://img.shields.io/badge/python-3.11_--_3.13-3776AB.svg?style=flat&logo=python&logoColor=white)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg?style=flat)](LICENSE)
-[![LangGraph Multi-Agent](https://img.shields.io/badge/LangGraph-Agents-8b5cf6.svg?style=flat)](https://github.com/langchain-ai/langgraph)
-[![Narrative Memory: CanonArc](https://img.shields.io/badge/CanonArc-Narrative%20Memory-f59e0b.svg?style=flat)](https://github.com/jovistos/canonarc)
-[![Local LLM: LM Studio](https://img.shields.io/badge/LM%20Studio-Offline%20Ready-blueviolet.svg?style=flat)](https://lmstudio.ai/)
-[![Tests: 800+ Offline](https://img.shields.io/badge/tests-800%2B%20passed-10b981.svg?style=flat)](tests/)
-[![Architecture: Hybrid](https://img.shields.io/badge/Architecture-Agents%20%2B%20Funnels-blue.svg?style=flat)](#the-blebel-hybrid-architecture)
+[![Python 3.11 - 3.13](https://img.shields.io/badge/python-3.11--3.13-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-emerald?style=flat)](LICENSE)
+[![LangGraph Multi-Agent](https://img.shields.io/badge/LangGraph-Agents-8b5cf6?style=flat)](https://github.com/langchain-ai/langgraph)
+[![Narrative Memory: CanonArc](https://img.shields.io/badge/CanonArc-Narrative_Memory-f59e0b?style=flat)](https://github.com/jovistos/canonarc)
+[![Local LLM: LM Studio](https://img.shields.io/badge/LM_Studio-Offline_Ready-blueviolet?style=flat)](https://lmstudio.ai/)
+[![Tests: 800+ Offline](https://img.shields.io/badge/tests-800%2B_passed-10b981?style=flat)](tests/)
+[![Architecture: Hybrid](https://img.shields.io/badge/Architecture-Agents_%2B_Funnels-blue?style=flat)](#the-blebel-hybrid-architecture)
 
 **Turn full-length books into consistent translations through staged, verifiable AI agents, deterministic funnels, and [CanonArc](https://github.com/jovistos/canonarc) narrative memory.**
 
