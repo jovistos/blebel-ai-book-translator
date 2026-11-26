@@ -108,6 +108,13 @@ model = "deepseek-flash"
 # For higher nuance on complex books, consider a stronger model:
 # model = "deepseek-v4-pro"
 
+# CanonArc Narrative Memory & Series Bible Extractor (optional):
+# Used when --canonarc-profile is set to `lexicon`, `state`, or `full`.
+# Handles Series Bible bootstrapping, inflection generation, and per-chunk
+# state/register/episode extraction. Can use a fast/cheap or local LM Studio model.
+[llm.canonarc]
+model = "deepseek-flash"
+
 # Stage 7 — Matter Agent:
 # Translates and formats front/back matter (book title, copyright, acknowledgments)
 # and performs multimodal matter image recreation (e.g. covers, title plates).

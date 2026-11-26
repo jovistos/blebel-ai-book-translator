@@ -53,6 +53,11 @@ epub = [
     "markdown-it-py>=3.0",
 ]
 
+# Narrative memory, Series Bible, and continuity QA (canonarc). Imported lazily.
+canonarc = [
+    "canonarc>=0.1.0",
+]
+
 # Development and CI. `dev` deliberately includes the chunk/epub runtime
 # dependencies so `pip install -e ".[dev]"` can run the whole offline suite.
 dev = [
@@ -60,6 +65,7 @@ dev = [
     "ruff==0.17.0",
     "mypy==2.4.0",
     "build>=1.2",
+    "canonarc>=0.1.0",
     "chonkie>=1.7",
     "tiktoken>=0.7",
     "rapidfuzz>=3.0",
