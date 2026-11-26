@@ -36,10 +36,13 @@ data/
         │   └── 01-chapter-1.md
         ├── 04-reduced-unique/                <- Stage 4: First mentions only
         │   └── 01-chapter-1.md
-        ├── 04-glossary/                      <- Stage 4: Book terminology
-        │   ├── glossary.json
+        ├── 04-glossary/                      <- Stage 4: Book terminology / Series Bible
+        │   ├── bible.json                    <- CanonArc lossless Series Bible (when enabled)
+        │   ├── glossary.csv                  <- Excel-friendly editable glossary
+        │   ├── glossary.json                 <- Legacy-compatible machine-readable glossary
         │   ├── glossary.md
         │   └── _glossary_manifest.json
+        ├── canonarc.sqlite                   <- Single-file CanonArc narrative memory DB (when enabled)
         ├── 05-chunks/                        <- Stage 5: Reversible chunks
         │   ├── 00001-01-chapter-1-0000.md
         │   ├── 00002-01-chapter-1-0001.md
@@ -61,6 +64,7 @@ data/
         ├── 08-translation-prompts/           <- Stage 8: Exact prompt and response audits
         │   ├── 00001-01-chapter-1-0000.md.json
         │   └── 00001-01-chapter-1-0000.md.prompt.md
+        ├── 09-audit-report.json              <- CanonArc continuity & localization QA report (plus .txt / .csv)
         ├── 09-translated-chapters/           <- Stage 9: Reassembled translated chapters
         │   ├── 01-chapter-1.md
         │   └── _translated_chapters_manifest.json
@@ -150,6 +154,7 @@ Supplies matched entities directly to translation prompts:
 ## 3. Auditing & Prompt Tracing
 
 `book-translator` guarantees that no translation output is an inscrutable "black box":
-* **`08-translation-prompts/<chunk>.md.json`**: Contains the full payload sent to the LLM client, including system instructions, formatted terminology tables, rolling continuity context (translated target anchor and read-only source overlap), source markdown chunk, and raw model output.
+* **`08-translation-prompts/<chunk>.md.json`**: Contains the full payload sent to the LLM client, including system instructions, formatted terminology tables, rolling continuity context (translated target anchor and read-only source overlap), source markdown chunk, raw model output, and (when [**CanonArc**](https://github.com/jovistos/canonarc) is active) the `"canonarc"` provenance trace (`tx.to_trace_dict()`).
+* **`09-audit-report.{json,txt,csv}`**: Deterministic post-translation QA reports emitted by `book-translator audit` via [**CanonArc**](https://github.com/jovistos/canonarc) (exonym leaks, target term mismatches, script drift, placeholder violations, omissions, and near-duplicate entity candidates).
 * **`08-translation-prompts/<chunk>.md.prompt.md`**: Human-readable markdown rendition of the prompt for rapid manual inspection.
 * **`_agent_trace.json`**: Records every LangGraph tool invocation, argument payload, and validation rejection during agent execution.
