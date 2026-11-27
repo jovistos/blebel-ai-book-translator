@@ -12,13 +12,8 @@ import sys
 
 from ..core.constants import (
     CANONARC_PROFILES,
-    CHUNK_GLOSSARY_SCORERS,
     DEFAULT_CANONARC_PROFILE,
     DEFAULT_CANONARC_TIMELINE,
-    DEFAULT_CHUNK_GLOSSARY_CANDIDATES,
-    DEFAULT_CHUNK_GLOSSARY_MIN_TERM_CHARS,
-    DEFAULT_CHUNK_GLOSSARY_SCORER,
-    DEFAULT_CHUNK_GLOSSARY_THRESHOLD,
     DEFAULT_CHUNK_TOKENIZER,
     DEFAULT_CHUNK_TOKENS,
     DEFAULT_FRONT_MATTER_LINES,
@@ -125,44 +120,6 @@ def build_parser(prog: str = "book_translator pipeline") -> argparse.ArgumentPar
         help="stage-5 tokenizer used to measure a chunk: a tiktoken encoding "
         f"(default: {DEFAULT_CHUNK_TOKENIZER}), 'word', 'character', 'byte', or a "
         "Hugging Face tokenizer name; falls back to a local approximation offline",
-    )
-    parser.add_argument(
-        "--chunk-glossary-out",
-        default=None,
-        help="stage 6: where the per-chunk glossary files go "
-        "(default: <book>/06-chunk-glossary)",
-    )
-    parser.add_argument(
-        "--match-threshold",
-        type=float,
-        default=DEFAULT_CHUNK_GLOSSARY_THRESHOLD,
-        help="stage 6: minimum rapidfuzz score as a percentage "
-        f"(default: {DEFAULT_CHUNK_GLOSSARY_THRESHOLD}); lower is more permissive",
-    )
-    parser.add_argument(
-        "--match-scorer",
-        choices=CHUNK_GLOSSARY_SCORERS,
-        default=DEFAULT_CHUNK_GLOSSARY_SCORER,
-        help=f"stage 6: rapidfuzz scorer (default: {DEFAULT_CHUNK_GLOSSARY_SCORER})",
-    )
-    parser.add_argument(
-        "--match-candidates",
-        type=int,
-        default=DEFAULT_CHUNK_GLOSSARY_CANDIDATES,
-        help="stage 6: glossary candidates retrieved per term "
-        f"(default: {DEFAULT_CHUNK_GLOSSARY_CANDIDATES})",
-    )
-    parser.add_argument(
-        "--min-term-chars",
-        type=int,
-        default=DEFAULT_CHUNK_GLOSSARY_MIN_TERM_CHARS,
-        help="stage 6: drop extracted terms shorter than this "
-        f"(default: {DEFAULT_CHUNK_GLOSSARY_MIN_TERM_CHARS})",
-    )
-    parser.add_argument(
-        "--no-chunk-glossary",
-        action="store_true",
-        help="drop stage 6 (per-chunk NER + glossary retrieval) from this run",
     )
     parser.add_argument(
         "--translations-out",
@@ -308,9 +265,9 @@ def build_parser(prog: str = "book_translator pipeline") -> argparse.ArgumentPar
     parser.add_argument(
         "--translate-glossary-scope",
         choices=TRANSLATION_GLOSSARY_SCOPES,
-        default="chunk",
-        help="stage 8: send the matched terms stage 6 attached to each chunk (default) "
-        "or the whole glossary.json with every chunk",
+        default=None,
+        help="stage 8: 'canonarc' retrieves dynamic CanonArc memory & Series Bible "
+        "terms per chunk (default), or 'off' translates without glossary/memory",
     )
     parser.add_argument(
         "--translate-attempts",
@@ -639,10 +596,9 @@ def build_parser(prog: str = "book_translator pipeline") -> argparse.ArgumentPar
         "--canonarc-profile",
         choices=CANONARC_PROFILES,
         default=DEFAULT_CANONARC_PROFILE,
-        help="enable CanonArc narrative memory & QA across stages 4 and 8 "
-        "('off' = legacy default; 'lexicon' = non-fiction/glossary, "
-        "'state' = register & mood tracking, 'full' = voice bank + episodes; "
-        "automatically skips stage 6 chunk-glossary when enabled)",
+        help="CanonArc narrative memory & QA profile across stages 4 and 8 "
+        "(default: 'full' = voice bank + episodes; 'state' = register & mood tracking; "
+        "'lexicon' = Series Bible + QA; 'off' = translate without glossary/memory)",
     )
     parser.add_argument(
         "--canonarc-db",

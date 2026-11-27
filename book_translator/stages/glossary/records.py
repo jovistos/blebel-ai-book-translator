@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from book_translator.core.constants import (
     DEFAULT_SOURCE_LANGUAGE,
@@ -29,11 +29,6 @@ from book_translator.core.constants import (
 )
 from book_translator.core.llm import TokenUsage
 from book_translator.documents.chapters import Chapter
-
-from .models import GlossaryEntry, TermCategory, entry_key
-
-if TYPE_CHECKING:  # pragma: no cover - import for type checkers only
-    from .book import GlossaryBook, MergeOutcome
 
 #: Entity kinds the stage-1 manifest uses for the two blocks around the body.
 FRONT_MATTER_KINDS = frozenset({"front-matter", "frontmatter", "front matter", "front_matter"})
@@ -65,24 +60,7 @@ class GlossaryTerm:
 
     @property
     def key(self) -> str:
-        return entry_key(self.term)
-
-    @classmethod
-    def from_entry(
-        cls,
-        entry: GlossaryEntry,
-        *,
-        chapter_index: int = 0,
-        chapter_filename: str = "",
-    ) -> GlossaryTerm:
-        """Lock one validated model answer into a dictionary row."""
-        return cls(
-            term=entry.term,
-            category=entry.category.value,
-            translation=entry.translation,
-            chapter_index=chapter_index,
-            chapter_filename=chapter_filename,
-        )
+        return " ".join(self.term.split()).casefold()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -98,7 +76,7 @@ class GlossaryTerm:
     def from_dict(cls, data: dict[str, Any]) -> GlossaryTerm:
         return cls(
             term=str(data.get("term") or ""),
-            category=str(data.get("category") or TermCategory.TERMINOLOGY.value),
+            category=str(data.get("category") or "terminology"),
             translation=str(data.get("translation") or ""),
             chapter_index=int(data.get("chapter_index") or 0),
             chapter_filename=str(data.get("chapter_filename") or ""),
@@ -350,27 +328,12 @@ class GlossaryResult:
         return asdict(self)
 
 
-def __getattr__(name: str) -> Any:
-    """Keep ``records.GlossaryBook`` / ``records.MergeOutcome`` importable.
-
-    They moved to :mod:`book_translator.stages.glossary.book`; the lazy lookup avoids a
-    records <-> book import cycle while preserving the old import path.
-    """
-    if name in {"GlossaryBook", "MergeOutcome"}:
-        from . import book as _book
-
-        return getattr(_book, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
 __all__ = [
     "ChapterGlossary",
     "ChapterPlan",
     "ChapterStartHook",
-    "GlossaryBook",
     "GlossaryResult",
     "GlossaryTerm",
-    "MergeOutcome",
     "ProgressHook",
     "chapter_kind",
     "select_chapters",

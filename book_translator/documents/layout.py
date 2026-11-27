@@ -19,7 +19,6 @@ from pathlib import Path
 
 from ..core.constants import (
     CHAPTERS_DIRNAME,
-    CHUNK_GLOSSARY_DIRNAME,
     CHUNKS_DIRNAME,
     GLOSSARY_DIRNAME,
     MARKDOWN_DIRNAME,
@@ -46,7 +45,6 @@ STAGE_DIRS: dict[str, str] = {
     "unique": UNIQUE_DIRNAME,
     "glossary": GLOSSARY_DIRNAME,
     "chunks": CHUNKS_DIRNAME,
-    "chunk_glossary": CHUNK_GLOSSARY_DIRNAME,
     "matter": MATTER_DIRNAME,
     "matter_prompts": MATTER_PROMPTS_DIRNAME,
     "translations": TRANSLATIONS_DIRNAME,

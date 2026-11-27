@@ -32,14 +32,9 @@ from book_translator.stages.dictionary.unique import DEFAULT_UNIQUE_EXAMPLES
 from ..core.constants import (
     DEFAULT_CANONARC_PROFILE,
     DEFAULT_CANONARC_TIMELINE,
-    DEFAULT_CHUNK_GLOSSARY_CANDIDATES,
-    DEFAULT_CHUNK_GLOSSARY_MIN_TERM_CHARS,
-    DEFAULT_CHUNK_GLOSSARY_SCORER,
-    DEFAULT_CHUNK_GLOSSARY_THRESHOLD,
     DEFAULT_CHUNK_TOKENIZER,
     DEFAULT_CHUNK_TOKENS,
     DEFAULT_FRONT_MATTER_LINES,
-    DEFAULT_GLOSSARY_CHUNK_CHARS,
     DEFAULT_KEEP_ENTITY_TYPES,
     DEFAULT_MIN_CHAPTERS,
     DEFAULT_MIN_SENTENCE_WORDS,
@@ -69,7 +64,6 @@ PREPROCESS_ENABLED = True
 DICTIONARY_ENABLED = True
 GLOSSARY_ENABLED = True
 CHUNK_ENABLED = True
-CHUNK_GLOSSARY_ENABLED = True
 MATTER_ENABLED = True
 TRANSLATE_ENABLED = False
 POSTPROCESS_ENABLED = False
@@ -83,7 +77,6 @@ _RUNNERS: dict[str, tuple[str, str]] = {
     "glossary": ("book_translator.stages.glossary", "run_glossary"),
     "preprocess": ("book_translator.stages.preprocess_agent", "run_preprocess"),
     "chunk": ("book_translator.stages.chunking", "run_chunking"),
-    "chunk_glossary": ("book_translator.stages.chunk_glossary", "run_chunk_glossary"),
     "matter": ("book_translator.stages.matter_agent", "run_matter"),
     "translate": ("book_translator.stages.translation", "run_translation"),
     "concatenate": ("book_translator.stages.assembly", "run_assembly"),
@@ -141,7 +134,6 @@ class PhaseSelection:
     dictionary: bool = True
     glossary: bool = True
     chunk: bool = True
-    chunk_glossary: bool = True
     matter: bool = False
     translate: bool = False
     concatenate: bool = False
@@ -157,17 +149,16 @@ class PhaseSelection:
         stop_after = str(_get(ns, "stop_after", PHASES[-1]))
         preprocess = bool(PREPROCESS_ENABLED and not _get(ns, "no_preprocess", False))
         dictionary = bool(DICTIONARY_ENABLED and not _get(ns, "no_dictionary", False))
+        canonarc_profile = str(
+            _get(ns, "canonarc_profile", DEFAULT_CANONARC_PROFILE)
+        ).strip().lower()
         glossary = bool(
-            GLOSSARY_ENABLED and dictionary and not _get(ns, "no_glossary", False)
+            GLOSSARY_ENABLED
+            and dictionary
+            and not _get(ns, "no_glossary", False)
+            and canonarc_profile != "off"
         )
         chunk = bool(CHUNK_ENABLED and not _get(ns, "no_chunk", False))
-        canonarc_profile = str(_get(ns, "canonarc_profile", DEFAULT_CANONARC_PROFILE)).strip().lower()
-        chunk_glossary = bool(
-            CHUNK_GLOSSARY_ENABLED
-            and chunk
-            and not _get(ns, "no_chunk_glossary", False)
-            and canonarc_profile == "off"
-        )
         translate = bool(
             (TRANSLATE_ENABLED or _get(ns, "with_translate", False))
             and not _get(ns, "no_translate", False)
@@ -206,7 +197,6 @@ class PhaseSelection:
             dictionary=dictionary,
             glossary=glossary,
             chunk=chunk,
-            chunk_glossary=chunk_glossary,
             matter=matter,
             translate=translate,
             concatenate=concatenate,
@@ -222,7 +212,6 @@ class PhaseSelection:
             "preprocess": self.preprocess,
             "dictionary": self.dictionary,
             "chunk": self.chunk,
-            "chunk_glossary": self.chunk_glossary,
             "matter": self.matter,
             "translate": self.translate,
             "concatenate": self.concatenate,
@@ -308,27 +297,18 @@ class StageOptions:
     # chunking
     chunk_size: int = DEFAULT_CHUNK_TOKENS
     chunk_tokenizer: str = DEFAULT_CHUNK_TOKENIZER
-    # chunk glossary
-    threshold: float = DEFAULT_CHUNK_GLOSSARY_THRESHOLD
-    scorer: str = DEFAULT_CHUNK_GLOSSARY_SCORER
-    candidates: int = DEFAULT_CHUNK_GLOSSARY_CANDIDATES
-    min_term_chars: int = DEFAULT_CHUNK_GLOSSARY_MIN_TERM_CHARS
     # glossary
     sentences: str = "unique"
     sentences_dir: str | None = None
     source_language: str = DEFAULT_SOURCE_LANGUAGE
     target_language: str = DEFAULT_TARGET_LANGUAGE
     book_title: str = ""
-    max_context_entries: int = 0
     glossary_include_front_matter: bool = False
     glossary_include_back_matter: bool = False
-    glossary_method: str = "auto"
-    glossary_max_tokens: int | None = None
-    glossary_chunk_chars: int = DEFAULT_GLOSSARY_CHUNK_CHARS
     # matter / translation
     matter_limit: int | None = None
     translate_limit: int | None = None
-    glossary_scope: str = "chunk"
+    glossary_scope: str = "canonarc"
     translation_method: str = "auto"
     translation_max_tokens: int | None = DEFAULT_TRANSLATION_MAX_TOKENS
     translation_attempts: int = DEFAULT_TRANSLATION_ATTEMPTS
@@ -358,9 +338,6 @@ class StageOptions:
     def from_namespace(cls, ns: Any, *, mode: str = "pipeline") -> StageOptions:
         skip_if_present = bool(_get(ns, "skip_if_present", False))
         resume = bool(_get(ns, "resume", False)) or skip_if_present
-        threshold = _get(ns, "threshold", None)
-        if threshold is None:
-            threshold = _get(ns, "match_threshold", DEFAULT_CHUNK_GLOSSARY_THRESHOLD)
         method = _first(
             ns, ("translate_method", "method", "translation_method"), "auto"
         )
@@ -374,21 +351,20 @@ class StageOptions:
             ("translate_max_tokens", "max_tokens"),
             DEFAULT_TRANSLATION_MAX_TOKENS,
         )
-        glossary_scope = _first(
-            ns, ("translate_glossary_scope", "glossary_scope"), "chunk"
-        )
         canonarc_profile = str(
             _get(ns, "canonarc_profile", DEFAULT_CANONARC_PROFILE)
         ).strip().lower()
-        if canonarc_profile != "off" and str(glossary_scope) == "chunk":
-            glossary_scope = "canonarc"
+        explicit_scope = _first(
+            ns, ("translate_glossary_scope", "glossary_scope"), None
+        )
+        if explicit_scope is not None:
+            glossary_scope = str(explicit_scope).strip().lower()
+            if glossary_scope == "off":
+                canonarc_profile = "off"
+        else:
+            glossary_scope = "off" if canonarc_profile == "off" else "canonarc"
         translation_attempts = _first(
             ns, ("translate_attempts", "max_attempts"), DEFAULT_TRANSLATION_ATTEMPTS
-        )
-        glossary_method = (
-            _get(ns, "extraction_method", None)
-            or _get(ns, "method", None)
-            or "auto"
         )
         cover = _get(ns, "cover", None) or _get(ns, "epub_cover", None)
         return cls(
@@ -437,16 +413,6 @@ class StageOptions:
             chunk_tokenizer=str(
                 _get(ns, "chunk_tokenizer", DEFAULT_CHUNK_TOKENIZER)
             ),
-            threshold=float(threshold),
-            scorer=str(
-                _get(ns, "scorer", DEFAULT_CHUNK_GLOSSARY_SCORER)
-            ),
-            candidates=int(
-                _get(ns, "candidates", DEFAULT_CHUNK_GLOSSARY_CANDIDATES)
-            ),
-            min_term_chars=int(
-                _get(ns, "min_term_chars", DEFAULT_CHUNK_GLOSSARY_MIN_TERM_CHARS)
-            ),
             sentences=str(_get(ns, "sentences", "unique")),
             sentences_dir=_get(ns, "sentences_in", None),
             source_language=str(
@@ -456,17 +422,11 @@ class StageOptions:
                 _get(ns, "target_language", DEFAULT_TARGET_LANGUAGE)
             ),
             book_title=str(_get(ns, "book_title", "") or ""),
-            max_context_entries=int(_get(ns, "max_context_entries", 0)),
             glossary_include_front_matter=bool(
                 _get(ns, "include_front_matter", False)
             ),
             glossary_include_back_matter=bool(
                 _get(ns, "include_back_matter", False)
-            ),
-            glossary_method=str(glossary_method),
-            glossary_max_tokens=_int(_get(ns, "max_tokens")),
-            glossary_chunk_chars=int(
-                _get(ns, "max_chapter_chars", DEFAULT_GLOSSARY_CHUNK_CHARS)
             ),
             matter_limit=_int(_get(ns, "matter_limit")),
             translate_limit=_int(_get(ns, "translate_limit")),
@@ -588,25 +548,18 @@ class StageOptions:
             "book_title": self.book_title,
             "settings": runtime.settings,
             "settings_factory": runtime.settings_factory,
-            "max_attempts": self.max_attempts,
-            "method": self.glossary_method,
-            "max_tokens": self.glossary_max_tokens,
-            "chunk_chars": self.glossary_chunk_chars,
-            "max_context_entries": self.max_context_entries,
             "include_front_matter": self.glossary_include_front_matter,
             "include_back_matter": self.glossary_include_back_matter,
-            "skip_if_present": self.skip_if_present,
             "save": True,
             "dry_run": self.dry_run,
             "limit": chapter_limit,
             "progress": runtime.progress,
             "chapter_start": runtime.chapter_start,
             "clock": runtime.clock,
+            "canonarc_profile": self.canonarc_profile,
+            "canonarc_db": self.canonarc_db,
+            "series_bible": self.series_bible,
         }
-        if self.canonarc_profile != "off" or self.canonarc_db or self.series_bible:
-            kwargs["canonarc_profile"] = self.canonarc_profile
-            kwargs["canonarc_db"] = self.canonarc_db
-            kwargs["series_bible"] = self.series_bible
         return positional, kwargs
 
     def _call_preprocess(self, runtime: StageRuntime, write_manifest: bool, write_prompts: bool, chapter_limit: int | None):
@@ -640,29 +593,6 @@ class StageOptions:
         }
         return positional, kwargs
 
-    def _call_chunk_glossary(self, runtime: StageRuntime, write_manifest: bool, write_prompts: bool, chapter_limit: int | None):
-        paths, sources = runtime.paths, runtime.sources
-        positional = (sources.chunks, paths.chunk_glossary_dir)
-        kwargs = {
-            "glossary_path": str(sources.glossary),
-            "language": self.language,
-            "gpu": self.gpu,
-            "use_gpu": self.use_gpu,
-            "keep_types": self.keep_types,
-            "min_term_chars": self.min_term_chars,
-            "drop_temporal_only": self.drop_temporal_only,
-            "threshold": self.threshold,
-            "scorer": self.scorer,
-            "candidates": self.candidates,
-            "dry_run": self.dry_run,
-            "limit": self.limit,
-            "chapter_files": runtime.chapter_files,
-            "skip_if_present": self.skip_if_present,
-            "write_manifest": write_manifest,
-            "progress": runtime.progress,
-        }
-        return positional, kwargs
-
     def _call_matter(self, runtime: StageRuntime, write_manifest: bool, write_prompts: bool, chapter_limit: int | None):
         paths, sources = runtime.paths, runtime.sources
         positional = (sources.chapters, sources.chunks, paths.translations_dir)
@@ -693,7 +623,6 @@ class StageOptions:
         positional = (sources.chunks, paths.translations_dir)
         kwargs = {
             "prompts_dir": None if self.no_prompts else str(paths.translation_prompts_dir),
-            "chunk_glossary_path": str(sources.chunk_glossary),
             "glossary_path": str(sources.glossary),
             "glossary_scope": self.glossary_scope,
             "source_language": self.source_language,
@@ -717,18 +646,12 @@ class StageOptions:
             "progress": runtime.progress,
             "chunk_start": runtime.chunk_start,
             "clock": runtime.clock,
+            "canonarc_profile": self.canonarc_profile,
+            "canonarc_db": self.canonarc_db,
+            "canonarc_timeline": self.canonarc_timeline,
+            "canonarc_audit_draft": self.canonarc_audit_draft,
+            "series_bible": self.series_bible,
         }
-        if (
-            self.canonarc_profile != "off"
-            or self.glossary_scope == "canonarc"
-            or self.canonarc_db
-            or self.series_bible
-        ):
-            kwargs["canonarc_profile"] = self.canonarc_profile
-            kwargs["canonarc_db"] = self.canonarc_db
-            kwargs["canonarc_timeline"] = self.canonarc_timeline
-            kwargs["canonarc_audit_draft"] = self.canonarc_audit_draft
-            kwargs["series_bible"] = self.series_bible
         return positional, kwargs
 
     def _call_concatenate(self, runtime: StageRuntime, write_manifest: bool, write_prompts: bool, chapter_limit: int | None):
@@ -807,7 +730,6 @@ class StageOptions:
         "glossary": _call_glossary,
         "preprocess": _call_preprocess,
         "chunk": _call_chunk,
-        "chunk_glossary": _call_chunk_glossary,
         "matter": _call_matter,
         "translate": _call_translate,
         "concatenate": _call_concatenate,

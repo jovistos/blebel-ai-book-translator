@@ -165,7 +165,6 @@ def test_every_stage_artifact_folder_is_numbered_in_pipeline_order():
     """A book folder must sort in pipeline order in a plain file browser."""
     from book_translator.core.constants import (
         CHAPTERS_DIRNAME,
-        CHUNK_GLOSSARY_DIRNAME,
         CHUNKS_DIRNAME,
         GLOSSARY_DIRNAME,
         MARKDOWN_DIRNAME,
@@ -189,7 +188,6 @@ def test_every_stage_artifact_folder_is_numbered_in_pipeline_order():
         UNIQUE_DIRNAME,
         GLOSSARY_DIRNAME,
         CHUNKS_DIRNAME,
-        CHUNK_GLOSSARY_DIRNAME,
         MATTER_DIRNAME,
         MATTER_PROMPTS_DIRNAME,
         TRANSLATIONS_DIRNAME,

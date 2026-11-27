@@ -204,17 +204,6 @@ def discover_chunk_inputs(chunks_path: str | Path) -> tuple[list[ChunkInput], Pa
     return inputs, folder
 
 
-def chunk_glossary_filename(chunk_filename: str) -> str:
-    """``00001-01-x-0000.md`` -> ``00001-01-x-0000.md.json``.
-
-    Keeping the full chunk name (including its ``.md``) makes the mapping
-    unambiguous and guarantees two chunks cannot collide on one output file. A
-    consumer strips the final ``.json`` to find the chunk it describes.
-    """
-    name = Path(str(chunk_filename or "")).name or "chunk.md"
-    return f"{name}.json"
-
-
 def read_chunk_text(chunk: ChunkInput) -> str:
     """The chunk's text, read from disk when it was not carried on the record."""
     if chunk.text:
@@ -236,7 +225,6 @@ __all__ = [
     "ChunkInput",
     "chunk_chapter_names",
     "chunk_files",
-    "chunk_glossary_filename",
     "chunk_sha256",
     "discover_chunk_inputs",
     "read_chunk_text",

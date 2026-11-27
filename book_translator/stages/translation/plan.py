@@ -10,6 +10,7 @@ from typing import Any
 from book_translator.core.artifacts import sha256_text
 from book_translator.core.constants import (
     CHAPTERS_DIRNAME,
+    DEFAULT_CANONARC_PROFILE,
     DEFAULT_SOURCE_LANGUAGE,
     DEFAULT_TARGET_LANGUAGE,
     DEFAULT_TRANSLATION_ANCHOR_SENTENCES,
@@ -35,7 +36,7 @@ from book_translator.documents.chunks import (
 from book_translator.documents.manifest import load_translation_manifest
 
 from .prompts import build_system_prompt
-from .records import ChunkStartHook, Clock, GlossaryRow
+from .records import ChunkStartHook, Clock
 from .support import (
     _book_title,
     _glossary_fingerprint,
@@ -45,9 +46,6 @@ from .support import (
     _source_file,
     _translation_resume_key,
     discover_translated_toc_titles,
-    has_chunk_glossary_files,
-    load_book_glossary_rows,
-    resolve_chunk_glossary_dir,
 )
 from .translator import ChunkTranslator, make_translator
 
@@ -79,13 +77,11 @@ class TranslationPlan:
     chunk_start: ChunkStartHook | None
     context: RunContext
     clock: Clock
-    resolved_chunk_glossary: Path
     resolved_glossary: Path
     all_inputs: list[ChunkInput] = field(default_factory=list)
     prev_source_paragraphs: int = DEFAULT_TRANSLATION_PREV_SOURCE_PARAGRAPHS
     next_source_paragraphs: int = DEFAULT_TRANSLATION_NEXT_SOURCE_PARAGRAPHS
     anchor_sentences: int = DEFAULT_TRANSLATION_ANCHOR_SENTENCES
-    book_rows: list[GlossaryRow] = field(default_factory=list)
     system_prompt: str = ""
     previous_manifest: dict[str, Any] = field(default_factory=dict)
     previous_files: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -100,7 +96,7 @@ class TranslationPlan:
     settings: Any = None
     settings_payload: dict[str, Any] = field(default_factory=dict)
     toc_titles: dict[str, str] = field(default_factory=dict)
-    canonarc_profile: str = "off"
+    canonarc_profile: str = DEFAULT_CANONARC_PROFILE
     canonarc_db: Path | None = None
     canonarc_timeline: str = "main"
     canonarc_engine: Any = None
@@ -116,9 +112,8 @@ def prepare_translation(
     output_dir: str | None = None,
     *,
     prompts_dir: str | Path | None = None,
-    chunk_glossary_path: str | Path | None = None,
     glossary_path: str | Path | None = None,
-    glossary_scope: str = "chunk",
+    glossary_scope: str = "canonarc",
     source_language: str = DEFAULT_SOURCE_LANGUAGE,
     target_language: str = DEFAULT_TARGET_LANGUAGE,
     book_title: str = "",
@@ -146,7 +141,7 @@ def prepare_translation(
     clock: Clock,
     context: RunContext,
     translator_factory: Callable[..., ChunkTranslator] = make_translator,
-    canonarc_profile: str = "off",
+    canonarc_profile: str = DEFAULT_CANONARC_PROFILE,
     canonarc_db: str | Path | None = None,
     canonarc_timeline: str = "main",
     canonarc_engine: Any = None,
@@ -155,20 +150,26 @@ def prepare_translation(
     canonarc_audit_rules: Sequence[Any] | None = None,
     series_bible: str | Path | None = None,
 ) -> TranslationPlan:
-    scope = str(glossary_scope or "chunk").strip().lower()
+    scope = str(glossary_scope or "canonarc").strip().lower()
     if scope not in TRANSLATION_GLOSSARY_SCOPES:
         raise ToolError(
             f"unknown glossary scope {glossary_scope!r}; pick one of "
             f"{', '.join(TRANSLATION_GLOSSARY_SCOPES)}"
         )
-    profile = str(canonarc_profile or "off").strip().lower()
-    if scope == "canonarc" and profile == "off":
-        profile = "lexicon"
-    use_canonarc = profile != "off" or canonarc_engine is not None
-    if use_canonarc:
+    profile = str(canonarc_profile or DEFAULT_CANONARC_PROFILE).strip().lower()
+    if scope == "off":
+        use_canonarc = False
+        profile = "off"
+    elif profile == "off" and canonarc_engine is None:
+        use_canonarc = False
+        scope = "off"
+    else:
         from book_translator.core.canonarc import normalize_canonarc_profile
 
-        profile = normalize_canonarc_profile(profile if profile != "off" else "lexicon")
+        use_canonarc = True
+        profile = normalize_canonarc_profile(
+            profile if profile != "off" else DEFAULT_CANONARC_PROFILE
+        )
         scope = "canonarc"
     method = str(method or "auto").strip().lower()
     if method not in TRANSLATION_METHODS:
@@ -254,9 +255,6 @@ def prepare_translation(
         chunk_start=chunk_start,
         context=context,
         clock=clock,
-        resolved_chunk_glossary=resolve_chunk_glossary_dir(
-            chunk_glossary_path or "", source_dir
-        ),
         resolved_glossary=Path(),
         all_inputs=list(all_inputs),
         prev_source_paragraphs=max(0, int(prev_source_paragraphs)),
@@ -312,17 +310,8 @@ def prepare_translation(
                     if canonarc_audit_rules is not None
                     else build_translation_audit_rules(plan.target_language)
                 )
-        plan.book_rows = []
-    elif scope == "chunk":
-        if not has_chunk_glossary_files(plan.resolved_chunk_glossary):
-            raise ToolError(
-                f"no per-chunk glossary in {plan.resolved_chunk_glossary} — run "
-                "`chunk-glossary` first, or pass --glossary-scope book to send the "
-                "whole glossary.json with every chunk"
-            )
-        plan.book_rows = []
     else:
-        plan.book_rows = load_book_glossary_rows(plan.resolved_glossary)
+        plan.canonarc_profile = "off"
 
     plan.system_prompt = build_system_prompt(
         plan.source_language, plan.target_language, plan.title
@@ -356,7 +345,6 @@ def prepare_translation(
             glossary_sha256=_glossary_fingerprint(
                 chunk,
                 scope=scope,
-                chunk_glossary_dir=plan.resolved_chunk_glossary,
                 glossary_path=plan.resolved_glossary,
             ),
             context_chars=context_size,
@@ -434,7 +422,6 @@ def prepare_translation(
                 glossary_sha256=_glossary_fingerprint(
                     chunk,
                     scope=scope,
-                    chunk_glossary_dir=plan.resolved_chunk_glossary,
                     glossary_path=plan.resolved_glossary,
                 ),
                 context_chars=context_size,

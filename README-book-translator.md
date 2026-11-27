@@ -912,7 +912,7 @@ folder whose manifest is missing. `--include-front-matter` /
 in the manifest with the reason, so a dictionary built without them is auditable.
 
 **What one entry holds** — three fields, validated with Pydantic
-(`book_translator/stages/glossary/models.py`):
+(`book_translator/stages/glossary/canonarc_build.py`):
 
 | Field | Meaning |
 | --- | --- |
@@ -2851,19 +2851,14 @@ The package is split by responsibility; each folder can be read on its own.
 | [book_translator/stages/dictionary/ner.py](book_translator/stages/dictionary/ner.py) | stage 4 (step 1): the CLASSLA/stanza gate, entity rules, GPU selection and the device actually used |
 | [book_translator/stages/dictionary/unique.py](book_translator/stages/dictionary/unique.py) | stage 4 (step 1): the noun key and the first-mention filter (book-wide, in chapter order) |
 | [book_translator/stages/dictionary/runner.py](book_translator/stages/dictionary/runner.py) | stage 4 (step 1): `run_dictionary`, the chapter loop, timings, `04-reduced/` + `04-reduced-unique/` and their manifest |
-| [book_translator/stages/glossary/models.py](book_translator/stages/glossary/models.py) | stage 4 (step 2): the Pydantic answer (`term` / `category` / `translation`) and category normalisation |
-| [book_translator/stages/glossary/prompts.py](book_translator/stages/glossary/prompts.py) | stage 4 (step 2): the book-translation system prompt, the incremental chapter prompt, the dictionary renderer |
-| [book_translator/stages/glossary/extract.py](book_translator/stages/glossary/extract.py) | stage 4 (step 2): the chapter schema and outcome over `core.llm.StructuredCaller` |
-| [book_translator/stages/glossary/book.py](book_translator/stages/glossary/book.py) | stage 4 (step 2): the live dictionary — first rendering wins, repeats deduplicated, drift recorded as a conflict |
+| [book_translator/stages/glossary/canonarc_build.py](book_translator/stages/glossary/canonarc_build.py) | stage 4 (step 2): CanonArc `BibleBuilder` bootstrapping and Series Bible exports (`canonarc.sqlite`, `bible.json`, `glossary.csv`, `glossary.json`, `glossary.md`) |
 | [book_translator/stages/glossary/records.py](book_translator/stages/glossary/records.py) | stage 4 (step 2): the four records (`GlossaryTerm`, `ChapterPlan`, `ChapterGlossary`, `GlossaryResult`) and the chapter selection |
 | [book_translator/stages/glossary/runner.py](book_translator/stages/glossary/runner.py) | stage 4 (step 2): `run_glossary`, the ordered chapter walk, the front/back-matter skip and the four artifacts |
 | [book_translator/stages/chunking/boundaries.py](book_translator/stages/chunking/boundaries.py) | stage 5: names the boundary kind of a cut (paragraph / sentence / line / word / hard) |
 | [book_translator/stages/chunking/tokenizer.py](book_translator/stages/chunking/tokenizer.py) | stage 5: resolves the tokenizer and the offline approximation, with the reason recorded |
 | [book_translator/stages/chunking/runner.py](book_translator/stages/chunking/runner.py) | stage 5: `run_chunking`, the reversible cut, the manifest, the skip/reuse rules and the reconstruction helpers |
 | [book_translator/stages/chunking/__init__.py](book_translator/stages/chunking/__init__.py) | stage 5: public write side (`run_chunking`) and read side (`reconstruct_chapter` / `reconstruct_book`) |
-| [book_translator/stages/chunk_glossary/matching.py](book_translator/stages/chunk_glossary/matching.py) | stage 6: glossary loading, term normalisation and the rapidfuzz matcher (threshold and scorer are options) |
-| [book_translator/stages/chunk_glossary/runner.py](book_translator/stages/chunk_glossary/runner.py) | stage 6: `run_chunk_glossary`, the two phases (NER over every chunk, then retrieval), the per-chunk files and the manifest/trace |
-| [book_translator/stages/chunk_glossary/__init__.py](book_translator/stages/chunk_glossary/__init__.py) | stage 6: public surface (`run_chunk_glossary`, the matcher and the per-chunk records) |
+| [book_translator/core/canonarc.py](book_translator/core/canonarc.py) | CanonArc narrative memory engine, Series Bible sync, and deterministic QA audit rules |
 | [book_translator/stages/matter/metadata.py](book_translator/stages/matter/metadata.py) | stage 7: `Title - Author` parsing from the input filename (re-exports the shared `BookMetadata`) |
 | [book_translator/stages/matter/generate.py](book_translator/stages/matter/generate.py) | stage 7: the English text of a synthetic front/back matter section |
 | [book_translator/stages/matter/records.py](book_translator/stages/matter/records.py) | stage 7: split/chunk manifest records, totals and the two manifest updates |

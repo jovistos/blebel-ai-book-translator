@@ -31,7 +31,6 @@ from ..core.coerce import as_path as _path
 from ..core.constants import CHAPTERS_DIRNAME, MARKDOWN_DIRNAME
 from ..documents.chapters import (
     chapters_dir,
-    chunk_glossary_dir,
     chunks_dir,
     glossary_dir,
     matter_dir,
@@ -66,7 +65,6 @@ OVERRIDE_FLAGS: dict[str, str] = {
     "unique_dir": "unique_out",
     "glossary_dir": "glossary_out",
     "chunks_dir": "chunks_out",
-    "chunk_glossary_dir": "chunk_glossary_out",
     "translations_dir": "translations_out",
     "translation_prompts_dir": "translation_prompts_out",
     "matter_dir": "matter_out",
@@ -105,7 +103,6 @@ class StagePaths:
     unique_dir: Path
     glossary_dir: Path
     chunks_dir: Path
-    chunk_glossary_dir: Path
     translations_dir: Path
     translation_prompts_dir: Path
     matter_dir: Path
@@ -272,9 +269,6 @@ class StagePaths:
         )
         resolved_glossary = _override(overrides, "glossary_dir") or glossary_dir(anchor)
         resolved_chunks = _override(overrides, "chunks_dir") or chunks_dir(anchor)
-        resolved_chunk_glossary = _override(
-            overrides, "chunk_glossary_dir"
-        ) or chunk_glossary_dir(resolved_chunks)
         resolved_translations = _override(
             overrides, "translations_dir"
         ) or translations_dir(resolved_chunks)
@@ -314,7 +308,6 @@ class StagePaths:
             unique_dir=resolved_unique,
             glossary_dir=resolved_glossary,
             chunks_dir=resolved_chunks,
-            chunk_glossary_dir=resolved_chunk_glossary,
             translations_dir=resolved_translations,
             translation_prompts_dir=resolved_prompts,
             matter_dir=resolved_matter,
@@ -369,7 +362,6 @@ class StagePaths:
             "unique_dir": str(self.unique_dir),
             "glossary_dir": str(self.glossary_dir),
             "chunks_dir": str(self.chunks_dir),
-            "chunk_glossary_dir": str(self.chunk_glossary_dir),
             "translations_dir": str(self.translations_dir),
             "translation_prompts_dir": str(self.translation_prompts_dir),
             "matter_dir": str(self.matter_dir),
@@ -390,7 +382,6 @@ class StagePaths:
             "unique_dir": self.unique_dir,
             "glossary_dir": self.glossary_dir,
             "chunks_dir": self.chunks_dir,
-            "chunk_glossary_dir": self.chunk_glossary_dir,
             "translations_dir": self.translations_dir,
             "translation_prompts_dir": self.translation_prompts_dir,
             "matter_dir": self.matter_dir,

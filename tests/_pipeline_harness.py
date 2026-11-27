@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime as datetime_module
 import importlib
+import json
 import os
 import re
 import shutil
@@ -31,7 +32,6 @@ import pytest
 from book_translator import (
     run_assembly,
     run_bind,
-    run_chunk_glossary,
     run_chunking,
     run_conversion,
     run_dictionary,
@@ -43,9 +43,8 @@ from book_translator import (
     run_split,
     run_translation,
 )
+from book_translator.core.llm import TokenUsage
 from book_translator.stages.dictionary.ner import Entity
-from book_translator.stages.glossary.extract import ExtractionOutcome, TokenUsage
-from book_translator.stages.glossary.models import ChapterExtraction
 from book_translator.stages.translation.models import ChunkTranslationAnswer
 from book_translator.stages.translation.translator import TranslationOutcome
 from langchain_core.messages import AIMessage
@@ -72,7 +71,6 @@ STAGE_NAMES: tuple[str, ...] = (
     "4-dictionary",
     "4-glossary",
     "5-chunk",
-    "6-chunk-glossary",
     "7-matter",
     "8-translate",
     "9-assembly",
@@ -90,7 +88,6 @@ MANIFEST_FILES: tuple[str, ...] = (
     "04-reduced/_reduced_manifest.json",
     "04-glossary/_glossary_manifest.json",
     "05-chunks/_chunk_manifest.json",
-    "06-chunk-glossary/_chunk_glossary_manifest.json",
     "07-matter/_matter_manifest.json",
     "08-translations/_translation_manifest.json",
     "09-translated-chapters/_translated_chapters_manifest.json",
@@ -113,7 +110,6 @@ FIXED_NOW = datetime_module.datetime(2024, 1, 1, 12, 0, 0)
 _DATETIME_MODULES = (
     "book_translator.stages.assembly.runner",
     "book_translator.stages.binding.runner",
-    "book_translator.stages.chunk_glossary.runner",
     "book_translator.stages.conversion.runner",
     "book_translator.stages.epub.metadata",
     "book_translator.stages.epub.runner",
@@ -194,32 +190,54 @@ class FixtureNer:
         return [Entity(term, kind) for term, kind in self.table.items() if term in text]
 
 
-class FixtureExtractor:
-    """A glossary extractor that answers according to the chapter in the prompt."""
+class FixtureCanonArcClient:
+    """Deterministic JsonCompletionClient double for CanonArc BibleBuilder."""
 
-    name = "fixture-glossary"
+    model = "fixture-canonarc"
 
     def __init__(self) -> None:
         self.calls: list[str] = []
 
-    def extract(self, *, system_prompt: str, user_prompt: str) -> ExtractionOutcome:
-        self.calls.append(user_prompt)
-        entries = (
+    def call_json_api(
+        self,
+        prompt: str,
+        *,
+        system_prompt: str = "",
+        max_tokens: int | None = None,
+        temperature: float = 0.0,
+    ) -> tuple[str, dict[str, int]]:
+        self.calls.append(prompt)
+        entities = (
             [
-                {"term": "Milan", "category": "character", "translation": "Milan"},
-                {"term": "London", "category": "location", "translation": "London"},
-                {"term": "Ana", "category": "character", "translation": "Ana"},
+                {
+                    "entity_id": "char_milan",
+                    "canonical_name": "Milan",
+                    "kind": "character",
+                    "target_name": "Milan",
+                    "gender": "masculine",
+                },
+                {
+                    "entity_id": "loc_london",
+                    "canonical_name": "London",
+                    "kind": "location",
+                    "target_name": "London",
+                },
+                {
+                    "entity_id": "char_ana",
+                    "canonical_name": "Ana",
+                    "kind": "character",
+                    "target_name": "Ana",
+                    "gender": "feminine",
+                },
             ]
-            if "02-arrival.md" in user_prompt
+            if len(self.calls) == 1
             else []
         )
-        return ExtractionOutcome(
-            extraction=ChapterExtraction.model_validate({"entries": entries}),
-            usage=_USAGE,
-            attempts=1,
-            method="scripted",
-            raw_text="{}",
-        )
+        return json.dumps({"entities": entities}, ensure_ascii=False), {
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+        }
 
 
 class FixtureTranslator:
@@ -435,7 +453,8 @@ def run_fixture_pipeline(
         run_glossary(
             str(book / "03-preprocessed"),
             str(book / "04-glossary"),
-            extractor=FixtureExtractor(),
+            canonarc_profile="lexicon",
+            canonarc_client=FixtureCanonArcClient(),
             source_language="en",
             target_language="sr",
         ),
@@ -447,13 +466,6 @@ def run_fixture_pipeline(
         "5-chunk",
         run_chunking(
             str(book / "03-preprocessed"), chunk_size=200, tokenizer="word"
-        ),
-    )
-
-    results["6-chunk-glossary"] = _require_ok(
-        "6-chunk-glossary",
-        run_chunk_glossary(
-            str(book / "05-chunks"), language="en", backend=FixtureNer("en")
         ),
     )
 
@@ -476,6 +488,7 @@ def run_fixture_pipeline(
         run_translation(
             str(book / "05-chunks"),
             translator=FixtureTranslator(),
+            canonarc_profile="lexicon",
             source_language="en",
             target_language="sr",
         ),

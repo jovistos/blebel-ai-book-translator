@@ -14,7 +14,6 @@ from book_translator.core.errors import ConfigError, ToolError
 from .commands.audit import add_parser as add_audit_parser
 from .commands.bind import add_parser as add_bind_parser
 from .commands.chunk import add_parser as add_chunk_parser
-from .commands.chunk_glossary import add_parser as add_chunk_glossary_parser
 from .commands.concatenate import add_parser as add_concatenate_parser
 from .commands.convert import add_parser as add_convert_parser
 from .commands.dictionary import add_parser as add_dictionary_parser
@@ -37,19 +36,19 @@ def build_parser() -> argparse.ArgumentParser:
         prog="book_translator",
         description="Stage 0 `convert` turns an EPUB, a text-based PDF or a TXT into "
         "Markdown (docling, no OCR for image-based PDFs), then four LangGraph agents, a "
-        "dictionary funnel, a glossary pass, a reversible chunker, a per-chunk glossary "
-        "matcher, a front/back matter localizer, a chunk translator, a heading "
+        "dictionary funnel, a CanonArc Series Bible pass, a reversible chunker, "
+        "a front/back matter localizer, a CanonArc-backed chunk translator, a heading "
         "postprocessor and a binder turn that Markdown book into a consistent translation: "
         "`split` cuts it into chapters "
         "without reading the body, "
         "`preprocess` repairs each chapter's headers and conversion damage one chapter "
         "at a time, `dictionary` reduces each chapter to the sentences that carry a "
-        "named entity, `glossary` locks one rendering per term, `chunk` cuts each "
+        "named entity, `glossary` bootstraps the CanonArc Series Bible, `chunk` cuts each "
         "chapter into sentence-safe chunks that concatenate back exactly, "
-        "`chunk-glossary` tags every chunk and attaches the glossary terms it mentions, "
         "`matter` localizes the front/back matter before translation (no dictionary, "
         "web-searched title, BleBel credit, original-edition material omitted), "
-        "`translate` translates the body chunks in reading order with those terms, "
+        "`translate` translates the body chunks in reading order with CanonArc narrative "
+        "memory and pre-commit QA, "
         "keeping each call's whole prompt for debugging, `concatenate` glues the "
         "translated chunks back into one file per chapter, `postprocess` makes the "
         "translated chapter titles, other headings and table of contents consistent "
@@ -67,7 +66,6 @@ def build_parser() -> argparse.ArgumentParser:
     add_preprocess_parser(sub)
     add_dictionary_parser(sub)
     add_chunk_parser(sub)
-    add_chunk_glossary_parser(sub)
     add_matter_parser(sub)
     add_translate_parser(sub)
     add_audit_parser(sub)

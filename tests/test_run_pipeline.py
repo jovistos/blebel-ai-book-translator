@@ -38,59 +38,6 @@ def script():
     return parser
 
 
-def install_chunk_glossary(monkeypatch, *, ok: bool = True, files: bool = False):
-    """Replace stage 6, so no test loads a tagger or reads a real glossary."""
-    from book_translator.stages.chunk_glossary import ChunkGlossaryResult
-
-    calls: list[Path] = []
-
-    def fake_run_chunk_glossary(chunks_path, output_dir=None, **kwargs):
-        calls.append(Path(chunks_path))
-        out = Path(output_dir or chunks_path)
-        if output_dir:
-            out.mkdir(parents=True, exist_ok=True)
-            for name in ("_chunk_glossary_manifest.json", "_chunk_glossary_trace.json"):
-                (out / name).write_text("{}", encoding="utf-8")
-            if files:
-                (out / "00000-01-a-0000.md.json").write_text(
-                    '{"matched_terms": []}', encoding="utf-8"
-                )
-        return ChunkGlossaryResult(
-            ok=ok,
-            chunks_path=str(chunks_path),
-            glossary_path=str(out.parent / "04-glossary" / "glossary.json"),
-            output_dir=str(out),
-            chunk_count=2,
-            ok_count=2 if ok else 0,
-            processed_count=2,
-            entry_count=7,
-            entity_count=5,
-            term_count=4,
-            matched_term_count=3 if ok else 0,
-            unmatched_term_count=1 if ok else 0,
-            matched_chunk_count=2 if ok else 0,
-            settings={"threshold": 95.0, "scorer": "ratio"},
-            totals={
-                "entity_mentions": 5,
-                "terms": 4,
-                "matched_terms": 3 if ok else 0,
-                "unmatched_terms": 1 if ok else 0,
-                "matched_chunks": 2 if ok else 0,
-                "unique_matched_glossary_terms": 2 if ok else 0,
-            },
-            phases=[
-                {"name": "ner", "chunks": 2, "seconds": 0.1},
-                {"name": "match", "chunks": 2, "seconds": 0.1},
-            ],
-            timing={"run_seconds": 0.2, "ner_phase_seconds": 0.1, "match_phase_seconds": 0.1},
-            chunks=[],
-            errors=[] if ok else ["chunk: boom"],
-        )
-
-    monkeypatch.setattr("book_translator.stages.chunk_glossary.run_chunk_glossary", fake_run_chunk_glossary)
-    return calls
-
-
 def install_matter(monkeypatch, *, ok: bool = True):
     """Replace the front/back matter agent, so no test calls a paid model."""
     from book_translator.stages.matter.inspect import discover_matter_sections
@@ -185,7 +132,6 @@ def install_translate(monkeypatch, *, ok: bool = True):
         return TranslationResult(
             ok=ok,
             chunks_path=str(chunks_path),
-            chunk_glossary_path=str(kwargs.get("chunk_glossary_path") or ""),
             output_dir=str(out),
             prompts_dir=str(prompts),
             source_language=str(kwargs.get("source_language") or "en"),
@@ -193,7 +139,7 @@ def install_translate(monkeypatch, *, ok: bool = True):
             translator="fake/translator",
             provider="fake",
             model="fake-1",
-            glossary_scope=str(kwargs.get("glossary_scope") or "chunk"),
+            glossary_scope=str(kwargs.get("glossary_scope") or "canonarc"),
             chunk_count=1,
             ok_count=1 if ok else 0,
             processed_count=1,
@@ -225,7 +171,6 @@ def install_translate(monkeypatch, *, ok: bool = True):
 @pytest.fixture
 def run(script, monkeypatch):
     """Run the pipeline for real, with whatever stubs the test installed."""
-    install_chunk_glossary(monkeypatch)
     install_matter(monkeypatch)
 
     def _run(*argv):
@@ -442,13 +387,12 @@ def test_every_phase_runs_in_order_and_the_log_keeps_the_detail(
 
     assert code == 0
     markers = [
-        "[1/7] RECON",
-        "[2/7] SPLIT",
-        "[3/7] SCAN",
-        "[4/7] PREPROCESS",
-        "[5/7] DICTIONARY",
-        "[6/7] CHUNK",
-        "[7/7] CHUNK_GLOSSARY",
+        "[1/6] RECON",
+        "[2/6] SPLIT",
+        "[3/6] SCAN",
+        "[4/6] PREPROCESS",
+        "[5/6] DICTIONARY",
+        "[6/6] CHUNK",
     ]
     positions = [captured.out.index(marker) for marker in markers]
     assert positions == sorted(positions)
@@ -462,7 +406,6 @@ def test_every_phase_runs_in_order_and_the_log_keeps_the_detail(
     assert "heuristic candidates:" in log
     assert "# argv:" in log
     assert "SCAN" in log and "DICTIONARY" in log and "PREPROCESS" in log and "CHUNK" in log
-    assert "CHUNK_GLOSSARY" in log
     assert preprocess_calls == [tmp_path / "out" / SAMPLE.stem / "02-chapters"]
     assert (tmp_path / "out" / SAMPLE.stem / "05-chunks" / "_chunk_manifest.json").is_file()
 
@@ -668,13 +611,11 @@ def test_json_prints_one_machine_readable_summary(script, tmp_path, monkeypatch,
         "preprocess",
         "dictionary",
         "chunk",
-        "chunk_glossary",
     ]
     assert payload["phases"][1]["result"]["chapter_count"] == 1
     assert payload["reduced_dir"].endswith("04-reduced")
     assert payload["unique_dir"].endswith("04-reduced-unique")
     assert payload["chunks_dir"].endswith("05-chunks")
-    assert payload["chunk_glossary_dir"].endswith("06-chunk-glossary")
     assert payload["log"].endswith("pipeline.log")
     assert dictionary_calls == [tmp_path / "out" / SAMPLE.stem / "02-chapters"]
 
@@ -707,7 +648,7 @@ def test_stage_two_is_on_by_default_and_can_be_dropped(
     captured = capsys.readouterr()
 
     assert code == 0
-    assert "[4/7] PREPROCESS" in captured.out
+    assert "[4/6] PREPROCESS" in captured.out
     assert preprocess_calls == [tmp_path / "out" / SAMPLE.stem / "02-chapters"]
     assert "DONE" in captured.out
 
@@ -719,11 +660,10 @@ def test_stage_two_is_on_by_default_and_can_be_dropped(
     assert code == 0
     assert "PREPROCESS" not in captured.out
     assert "preprocess switched off" in captured.out
-    # Stage 3 is dropped, so six phases are selected: scan is third, chunk glossary last.
-    assert "[3/6] SCAN" in captured.out
-    assert "[4/6] DICTIONARY" in captured.out
-    assert "[5/6] CHUNK" in captured.out
-    assert "[6/6] CHUNK_GLOSSARY" in captured.out
+    # Stage 3 is dropped, so five phases are selected: scan is third, chunk last.
+    assert "[3/5] SCAN" in captured.out
+    assert "[4/5] DICTIONARY" in captured.out
+    assert "[5/5] CHUNK" in captured.out
     assert "DONE" in captured.out
     assert dropped_calls == []
 
@@ -863,37 +803,6 @@ def test_chunk_stage_is_on_by_default_and_can_be_dropped(
 
 
 @requires_sample
-def test_chunk_glossary_stage_is_on_by_default_and_can_be_dropped(
-    script, tmp_path, monkeypatch, capsys, run
-):
-    install_split(monkeypatch, writes=DAMAGED)
-    install_dictionary(monkeypatch)
-    calls = install_chunk_glossary(monkeypatch)
-
-    out = tmp_path / "out"
-    code = run(
-        str(SAMPLE), "--output-root", str(out), "--no-preprocess"
-    )
-    captured = capsys.readouterr()
-    assert code == 0
-    assert "[6/6] CHUNK_GLOSSARY" in captured.out
-    assert calls == [out / SAMPLE.stem / "05-chunks"]
-    assert (out / SAMPLE.stem / "06-chunk-glossary" / "_chunk_glossary_manifest.json").is_file()
-
-    dropped = tmp_path / "dropped"
-    dropped_calls = install_chunk_glossary(monkeypatch)
-    code = run(
-        str(SAMPLE), "--output-root", str(dropped), "--no-chunk-glossary", "--no-preprocess"
-    )
-    captured = capsys.readouterr()
-    assert code == 0
-    assert dropped_calls == []
-    assert "[6/6] CHUNK_GLOSSARY" not in captured.out
-    assert "chunk glossary switched off" in captured.out
-    assert not (dropped / SAMPLE.stem / "06-chunk-glossary").exists()
-
-
-@requires_sample
 def test_a_missing_tagger_skips_stage_three_without_failing_the_run(
     script, tmp_path, monkeypatch, capsys, run
 ):
@@ -989,8 +898,8 @@ def test_the_dictionary_phase_builds_the_glossary_by_default(
     assert code == 0
     # The glossary is inside the dictionary phase; stage 6 is the only later
     # phase that mentions the glossary, and it runs after the chunks.
-    assert "[4/6] DICTIONARY" in captured.out
-    assert "[6/6] CHUNK_GLOSSARY" in captured.out
+    assert "[4/5] DICTIONARY" in captured.out
+    assert "[5/5] CHUNK" in captured.out
     assert "glossary — one chapter at a time" in captured.out
     assert "entries" in captured.out
     assert glossary_calls == [tmp_path / "out" / SAMPLE.stem / "02-chapters"]
@@ -1185,7 +1094,6 @@ def test_translate_is_opt_in_and_runs_only_with_the_flag(
 ):
     install_split(monkeypatch, writes=DAMAGED)
     install_dictionary(monkeypatch)
-    install_chunk_glossary(monkeypatch, files=True)
     calls = install_translate(monkeypatch)
 
     out = tmp_path / "out"
@@ -1207,11 +1115,10 @@ def test_translate_is_opt_in_and_runs_only_with_the_flag(
     captured = capsys.readouterr()
 
     assert code == 0
-    # Eleven phases now: the EPUB package follows the bound Markdown book.
-    assert "[8/11] TRANSLATE" in captured.out
+    assert "[7/10] TRANSLATE" in captured.out
     assert len(calls) == 1
     assert calls[0]["chunks_path"] == str(out / SAMPLE.stem / "05-chunks")
-    assert calls[0]["glossary_scope"] == "chunk"
+    assert calls[0]["glossary_scope"] == "canonarc"
     assert calls[0]["source_language"] == "en"
     assert calls[0]["target_language"] == "sr"
     assert calls[0]["limit"] is None
@@ -1225,7 +1132,6 @@ def test_the_matter_stage_runs_before_translation(
 ):
     install_split(monkeypatch, writes=DAMAGED)
     install_dictionary(monkeypatch)
-    install_chunk_glossary(monkeypatch, files=True)
     matter_calls = install_matter(monkeypatch)
     translate_calls = install_translate(monkeypatch)
 
@@ -1264,7 +1170,6 @@ def test_the_matter_stage_runs_before_translation(
 def test_the_translate_limit_is_forwarded(script, tmp_path, monkeypatch, capsys, run):
     install_split(monkeypatch, writes=DAMAGED)
     install_dictionary(monkeypatch)
-    install_chunk_glossary(monkeypatch, files=True)
     calls = install_translate(monkeypatch)
 
     code = run(
@@ -1290,7 +1195,6 @@ def test_the_translate_provider_is_a_stage_7_only_choice(
 ):
     install_split(monkeypatch, writes=DAMAGED)
     install_dictionary(monkeypatch)
-    install_chunk_glossary(monkeypatch, files=True)
     calls = install_translate(monkeypatch)
 
     code = run(
@@ -1316,33 +1220,9 @@ def test_the_translate_provider_is_a_stage_7_only_choice(
 
 
 @requires_sample
-def test_translate_skips_when_the_chunk_glossary_is_missing(
-    script, tmp_path, monkeypatch, capsys, run
-):
-    install_split(monkeypatch, writes=DAMAGED)
-    install_dictionary(monkeypatch)
-    install_chunk_glossary(monkeypatch)  # manifests only, no per-chunk files
-    calls = install_translate(monkeypatch)
-
-    code = run(
-        str(SAMPLE),
-        "--output-root",
-        str(tmp_path / "out"),
-        "--with-translate",
-        "--no-preprocess",
-    )
-    captured = capsys.readouterr()
-
-    assert code == 0
-    assert calls == []
-    assert "no per-chunk glossary" in captured.out
-
-
-@requires_sample
 def test_translate_is_dropped_by_no_translate(script, tmp_path, monkeypatch, capsys, run):
     install_split(monkeypatch, writes=DAMAGED)
     install_dictionary(monkeypatch)
-    install_chunk_glossary(monkeypatch, files=True)
     calls = install_translate(monkeypatch)
 
     code = run(
@@ -1365,7 +1245,6 @@ def test_a_dry_run_without_chunks_skips_translate_without_calling_it(
 ):
     install_split(monkeypatch, writes=DAMAGED)
     install_dictionary(monkeypatch)
-    install_chunk_glossary(monkeypatch, files=True)
     calls = install_translate(monkeypatch)
 
     code = run(
@@ -1427,10 +1306,9 @@ def install_translate_for_chunks(monkeypatch):
         return TranslationResult(
             ok=True,
             chunks_path=str(chunks_path),
-            chunk_glossary_path=str(kwargs.get("chunk_glossary_path") or ""),
             output_dir=str(out),
             prompts_dir=str(prompts),
-            glossary_scope=str(kwargs.get("glossary_scope") or "chunk"),
+            glossary_scope=str(kwargs.get("glossary_scope") or "canonarc"),
             chunk_count=len(selected),
             ok_count=len(selected),
             processed_count=len(selected),
@@ -1456,7 +1334,6 @@ def test_first_chapters_limits_every_stage_after_split(
     script, tmp_path, monkeypatch, capsys, run
 ):
     import book_translator.stages.assembly
-    import book_translator.stages.chunk_glossary
     import book_translator.stages.chunking
     import book_translator.stages.dictionary
     import book_translator.stages.glossary
@@ -1464,7 +1341,6 @@ def test_first_chapters_limits_every_stage_after_split(
     install_split(monkeypatch, writes=DAMAGED)
     install_dictionary(monkeypatch)
     install_glossary(monkeypatch)
-    install_chunk_glossary(monkeypatch, files=True)
     install_translate_for_chunks(monkeypatch)
 
     seen: dict[str, list[dict]] = {
@@ -1472,7 +1348,6 @@ def test_first_chapters_limits_every_stage_after_split(
         "dictionary": [],
         "glossary": [],
         "chunk": [],
-        "chunk_glossary": [],
         "translate": [],
         "assembly": [],
     }
@@ -1480,12 +1355,6 @@ def test_first_chapters_limits_every_stage_after_split(
     _wrap_calls(monkeypatch, book_translator.stages.dictionary, "run_dictionary", seen["dictionary"])
     _wrap_calls(monkeypatch, book_translator.stages.glossary, "run_glossary", seen["glossary"])
     _wrap_calls(monkeypatch, book_translator.stages.chunking, "run_chunking", seen["chunk"])
-    _wrap_calls(
-        monkeypatch,
-        book_translator.stages.chunk_glossary,
-        "run_chunk_glossary",
-        seen["chunk_glossary"],
-    )
     _wrap_calls(monkeypatch, book_translator.stages.translation, "run_translation", seen["translate"])
     _wrap_calls(monkeypatch, book_translator.stages.assembly, "run_assembly", seen["assembly"])
 
@@ -1508,7 +1377,6 @@ def test_first_chapters_limits_every_stage_after_split(
     assert seen["dictionary"][0]["limit"] == 1
     assert seen["glossary"][0]["limit"] == 1
     assert seen["chunk"][0]["limit"] == 1
-    assert seen["chunk_glossary"][0]["chapter_files"] == ["01-prvo-poglavlje.md"]
     assert seen["translate"][0]["chapter_files"] == ["01-prvo-poglavlje.md"]
     assert seen["translate"][0]["limit"] is None
     assert seen["assembly"][0]["first_chapters"] == 1
@@ -1523,7 +1391,6 @@ def test_increasing_the_chapter_window_resumes_with_skip_if_present(
     script, tmp_path, monkeypatch, capsys, run
 ):
     import book_translator.stages.assembly
-    import book_translator.stages.chunk_glossary
     import book_translator.stages.chunking
     import book_translator.stages.dictionary
     import book_translator.stages.glossary
@@ -1531,25 +1398,17 @@ def test_increasing_the_chapter_window_resumes_with_skip_if_present(
     install_split(monkeypatch, writes=DAMAGED)
     install_dictionary(monkeypatch)
     install_glossary(monkeypatch)
-    install_chunk_glossary(monkeypatch, files=True)
     install_translate_for_chunks(monkeypatch)
 
     seen: dict[str, list[dict]] = {
         "dictionary": [],
         "chunk": [],
-        "chunk_glossary": [],
         "translate": [],
         "assembly": [],
     }
     _wrap_calls(monkeypatch, book_translator.stages.dictionary, "run_dictionary", seen["dictionary"])
     _wrap_calls(monkeypatch, book_translator.stages.glossary, "run_glossary", [])
     _wrap_calls(monkeypatch, book_translator.stages.chunking, "run_chunking", seen["chunk"])
-    _wrap_calls(
-        monkeypatch,
-        book_translator.stages.chunk_glossary,
-        "run_chunk_glossary",
-        seen["chunk_glossary"],
-    )
     _wrap_calls(monkeypatch, book_translator.stages.translation, "run_translation", seen["translate"])
     _wrap_calls(monkeypatch, book_translator.stages.assembly, "run_assembly", seen["assembly"])
 
@@ -1566,7 +1425,6 @@ def test_increasing_the_chapter_window_resumes_with_skip_if_present(
     )
     assert first == 0
     assert seen["dictionary"][-1]["limit"] == 1
-    assert seen["chunk_glossary"][-1]["chapter_files"] == ["01-prvo-poglavlje.md"]
     assert seen["translate"][-1]["chapter_files"] == ["01-prvo-poglavlje.md"]
     assert seen["translate"][-1]["limit"] is None
     assert seen["assembly"][-1]["first_chapters"] == 1
@@ -1588,11 +1446,6 @@ def test_increasing_the_chapter_window_resumes_with_skip_if_present(
     assert seen["dictionary"][-1]["skip_if_present"] is True
     assert seen["chunk"][-1]["limit"] == 2
     assert seen["chunk"][-1]["skip_if_present"] is True
-    assert seen["chunk_glossary"][-1]["chapter_files"] == [
-        "01-prvo-poglavlje.md",
-        "02-drugo-poglavlje.md",
-    ]
-    assert seen["chunk_glossary"][-1]["skip_if_present"] is True
     assert seen["translate"][-1]["chapter_files"] == [
         "01-prvo-poglavlje.md",
         "02-drugo-poglavlje.md",

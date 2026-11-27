@@ -102,8 +102,8 @@ def add_parser(sub: Any) -> None:
 
 def cmd_audit(args: argparse.Namespace) -> int:
     """Run CanonArc continuity & localization QA over translated chunks."""
+    from book_translator.documents.chunks import resolve_chunks_dir
     from book_translator.stages.audit import run_audit
-    from book_translator.stages.chunk_glossary.runner import resolve_chunks_dir
 
     chapters_path = _command_text_dir(args, _command_paths(args))
     chunks_path = (

@@ -17,9 +17,8 @@ import json
 from pathlib import Path
 
 import pytest
-from book_translator.core.errors import ToolError
+from book_translator.core.llm import TokenUsage
 from book_translator.stages.chunking import chunk_files, run_chunking
-from book_translator.stages.glossary.extract import TokenUsage
 from book_translator.stages.translation import (
     ChunkTranslationAnswer,
     TranslationOutcome,
@@ -138,6 +137,12 @@ def _files(folder: Path, pattern: str = "*.md") -> list[str]:
     return [path.name for path in sorted(folder.glob(pattern)) if not path.name.startswith("_")]
 
 
+def _run(chunks_path: str | Path, **kwargs):
+    """Run translation offline without extra CanonArc LLM extractor calls by default."""
+    kwargs.setdefault("canonarc_profile", "off")
+    return run_translation(str(chunks_path), **kwargs)
+
+
 # --------------------------------------------------------------------------- #
 # the run
 # --------------------------------------------------------------------------- #
@@ -145,7 +150,7 @@ def test_every_chunk_is_translated_once_in_reading_order(tmp_path: Path):
     book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
     translator = FakeTranslator()
 
-    result = run_translation(str(chunks), translator=translator)
+    result = _run(chunks, translator=translator)
 
     assert result.ok is True
     assert result.chunk_count == len(_files(chunks))
@@ -169,16 +174,21 @@ def test_the_prompt_carries_only_that_chunks_glossary_rows(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
     translator = FakeTranslator()
 
-    run_translation(str(chunks), translator=translator)
+    run_translation(
+        str(chunks),
+        translator=translator,
+        canonarc_profile="lexicon",
+        canonarc_audit_draft=False,
+    )
 
     first, second, third = translator.calls
-    assert "George → Džordž (character)" in first["user"]
-    assert "London → London (location)" in first["user"]
-    assert "Mithril → Mitril" not in first["user"]
-    assert "Belgrade → Beograd (location)" in second["user"]
-    assert "Mithril → Mitril (artifact)" in second["user"]
-    assert "George → Džordž" not in second["user"]
-    assert "no entity from this chunk is in the book glossary" in third["user"]
+    assert "George" in first["user"] and "Džordž" in first["user"]
+    assert "London" in first["user"]
+    assert "Mithril" not in first["user"]
+    assert "Belgrade" in second["user"] and "Beograd" in second["user"]
+    assert "Mithril" in second["user"] and "Mitril" in second["user"]
+    assert "Džordž" not in second["user"]
+    assert "George" in third["user"]
     # The source chunk is in the prompt, and the system prompt names the pair.
     assert "George lives in London" in first["user"]
     assert "from English into Serbian" in first["system"]
@@ -188,7 +198,7 @@ def test_limit_translates_only_the_first_n_chunks(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
     translator = FakeTranslator()
 
-    result = run_translation(str(chunks), translator=translator, limit=2)
+    result = _run(chunks, translator=translator, limit=2)
 
     assert result.ok is True
     assert result.limited is True
@@ -200,7 +210,13 @@ def test_limit_translates_only_the_first_n_chunks(tmp_path: Path):
 
 def test_the_debug_folder_keeps_the_whole_prompt_and_the_source_chunk(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    result = run_translation(str(chunks), translator=FakeTranslator(), limit=1)
+    result = run_translation(
+        str(chunks),
+        translator=FakeTranslator(),
+        limit=1,
+        canonarc_profile="lexicon",
+        canonarc_audit_draft=False,
+    )
 
     prompts = Path(result.prompts_dir)
     chunk_name = _files(chunks)[0]
@@ -217,18 +233,13 @@ def test_the_debug_folder_keeps_the_whole_prompt_and_the_source_chunk(tmp_path: 
         debug["prompt"]["system"]
     ) + len(debug["prompt"]["user"])
     assert debug["source_chunk"]["text"] == (chunks / chunk_name).read_text(encoding="utf-8")
-    assert debug["glossary"]["entry_count"] == 3
-    assert [row["term"] for row in debug["glossary"]["entries"]] == [
-        "George",
-        "London",
-        "Jane",
-    ]
+    assert debug["glossary"]["scope"] == "canonarc"
     assert debug["answer"]["text"].startswith("PREVEDENO:")
     assert debug["answer"]["attempts"] == 1
     assert debug["ok"] is True
     assert "# System prompt" in readable
     assert "# User prompt" in readable
-    assert "George → Džordž" in readable
+    assert "Džordž" in readable
 
 
 def test_a_failed_chunk_is_reported_and_the_book_continues(tmp_path: Path):
@@ -240,7 +251,7 @@ def test_a_failed_chunk_is_reported_and_the_book_continues(tmp_path: Path):
         return "PREVEDENO"
 
     translator = FakeTranslator(explode)
-    result = run_translation(str(chunks), translator=translator)
+    result = _run(chunks, translator=translator)
 
     assert result.ok is False
     assert len(result.errors) == 1
@@ -265,55 +276,11 @@ def test_a_failed_chunk_is_reported_and_the_book_continues(tmp_path: Path):
     assert debug["error"]
 
 
-def test_a_missing_chunk_glossary_file_is_not_fatal(tmp_path: Path):
-    _book, _chapters, chunks, chunk_glossary = _project(tmp_path)
-    victim = _files(chunks)[1]
-    (chunk_glossary / f"{victim}.json").unlink()
-
-    result = run_translation(str(chunks), translator=FakeTranslator())
-
-    assert result.ok is True
-    record = next(chunk for chunk in result.chunks if chunk["filename"] == victim)
-    assert record["glossary_missing"] is True
-    assert result.totals["missing_glossary_chunks"] == 1
-    prompts = Path(result.prompts_dir)
-    debug = json.loads((prompts / debug_filename(victim)).read_text(encoding="utf-8"))
-    assert debug["glossary"]["missing"] is True
-    assert "no entity from this chunk is in the book glossary" in debug["prompt"]["user"]
-
-
-def test_a_missing_chunk_glossary_folder_is_a_setup_error(tmp_path: Path):
-    __book, _chapters, chunks, chunk_glossary = _project(tmp_path)
-    for path in chunk_glossary.iterdir():
-        path.unlink()
-    chunk_glossary.rmdir()
-
-    with pytest.raises(ToolError) as info:
-        run_translation(str(chunks), translator=FakeTranslator())
-
-    assert "run `chunk-glossary` first" in str(info.value)
-
-
-def test_book_scope_sends_the_whole_glossary_every_time(tmp_path: Path):
-    _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    translator = FakeTranslator()
-
-    result = run_translation(
-        str(chunks), translator=translator, glossary_scope="book"
-    )
-
-    assert result.ok is True
-    assert result.glossary_entries == len(GLOSSARY["entries"])
-    for call in translator.calls:
-        assert "Mithril → Mitril" in call["user"]
-        assert "George → Džordž" in call["user"]
-
-
 def test_context_chars_send_the_previous_translation_tail(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
     translator = FakeTranslator()
 
-    run_translation(str(chunks), translator=translator, context_chars=12)
+    _run(chunks, translator=translator, context_chars=12)
 
     first, second, _third = translator.calls
     assert "previous translation" not in first["user"].lower()
@@ -325,9 +292,9 @@ def test_default_sends_whole_previous_chunk_and_denotes_chapter_boundary(tmp_pat
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
     translator = FakeTranslator()
 
-    run_translation(str(chunks), translator=translator)
+    _run(chunks, translator=translator)
 
-    first, second, third = translator.calls
+    first, second, _third = translator.calls
     assert "context only" not in first["user"]
     # Second chunk is in chapter 2; previous chunk was chapter 1
     assert "end of previous chapter: 01-one.md" in second["user"]
@@ -341,7 +308,7 @@ def test_context_chars_zero_disables_continuity_context(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
     translator = FakeTranslator()
 
-    run_translation(str(chunks), translator=translator, context_chars=0)
+    _run(chunks, translator=translator, context_chars=0)
 
     first, second, third = translator.calls
     assert "context only" not in first["user"]
@@ -484,10 +451,10 @@ def test_dry_run_never_calls_the_model_and_writes_nothing(tmp_path: Path):
 def test_resume_reuses_finished_chunks_and_asks_only_for_the_rest(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
     first = FakeTranslator()
-    run_translation(str(chunks), translator=first, limit=2)
+    _run(chunks, translator=first, limit=2)
 
     second = FakeTranslator()
-    result = run_translation(str(chunks), translator=second, limit=3, resume=True)
+    result = _run(chunks, translator=second, limit=3, resume=True)
 
     assert result.ok is True
     assert result.resumed is True
@@ -500,9 +467,9 @@ def test_resume_reuses_finished_chunks_and_asks_only_for_the_rest(tmp_path: Path
 
 def test_a_fully_resumed_run_needs_no_translator(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator())
+    _run(chunks, translator=FakeTranslator())
 
-    result = run_translation(str(chunks), translator=None, resume=True)
+    result = _run(chunks, translator=None, resume=True)
 
     assert result.ok is True
     assert result.reused_count == result.chunk_count
@@ -511,11 +478,11 @@ def test_a_fully_resumed_run_needs_no_translator(tmp_path: Path):
 
 def test_resume_refuses_files_from_a_different_language_pair(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator(), target_language="sr")
+    _run(chunks, translator=FakeTranslator(), target_language="sr")
 
     translator = FakeTranslator()
-    result = run_translation(
-        str(chunks), translator=translator, target_language="hr", resume=True
+    result = _run(
+        chunks, translator=translator, target_language="hr", resume=True
     )
 
     assert result.reused_count == 0
@@ -524,12 +491,12 @@ def test_resume_refuses_files_from_a_different_language_pair(tmp_path: Path):
 
 def test_resume_ignores_a_manifest_entry_whose_chunk_changed(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator(), limit=1)
+    _run(chunks, translator=FakeTranslator(), limit=1)
 
     victim = _files(chunks)[0]
     (chunks / victim).write_text("Changed text for the same filename.\n", encoding="utf-8")
     translator = FakeTranslator()
-    result = run_translation(str(chunks), translator=translator, limit=1, resume=True)
+    result = _run(chunks, translator=translator, limit=1, resume=True)
 
     assert result.reused_count == 0
     assert len(translator.calls) == 1
@@ -537,12 +504,12 @@ def test_resume_ignores_a_manifest_entry_whose_chunk_changed(tmp_path: Path):
 
 def test_resume_without_a_manifest_translates_everything(tmp_path: Path):
     book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator(), limit=1)
+    _run(chunks, translator=FakeTranslator(), limit=1)
     manifest = book / "08-translations" / "_translation_manifest.json"
     manifest.unlink()
     translator = FakeTranslator()
 
-    result = run_translation(str(chunks), translator=translator, limit=1, resume=True)
+    result = _run(chunks, translator=translator, limit=1, resume=True)
 
     assert result.reused_count == 0
     assert len(translator.calls) == 1
@@ -550,7 +517,7 @@ def test_resume_without_a_manifest_translates_everything(tmp_path: Path):
 
 def test_the_manifest_records_the_whole_run_and_its_tokens(tmp_path: Path):
     book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    result = run_translation(str(chunks), translator=FakeTranslator())
+    result = _run(chunks, translator=FakeTranslator())
 
     manifest = load_translation_manifest(book / "08-translations")
     assert manifest["stage"] == "translate"
@@ -560,7 +527,7 @@ def test_the_manifest_records_the_whole_run_and_its_tokens(tmp_path: Path):
     assert manifest["tokens"]["total_tokens"] == 3 * ITEM.total_tokens
     assert len(manifest["files"]) == 3
     assert all(record["translation_sha256"] for record in manifest["files"])
-    assert result.settings["glossary_scope"] == "chunk"
+    assert result.settings["glossary_scope"] == "off"
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -569,10 +536,10 @@ if __name__ == "__main__":  # pragma: no cover
 
 def test_a_limited_resume_does_not_drop_manifest_entries_beyond_the_limit(tmp_path: Path):
     book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator())
+    _run(chunks, translator=FakeTranslator())
 
-    result = run_translation(
-        str(chunks), translator=None, limit=1, resume=True
+    result = _run(
+        chunks, translator=None, limit=1, resume=True
     )
 
     assert result.reused_count == 1
@@ -589,15 +556,15 @@ def test_a_reused_chunk_snapshot_keeps_the_records_beyond_the_window(tmp_path: P
     the chunks that were already translated.
     """
     book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator())
+    _run(chunks, translator=FakeTranslator())
 
     def stop_after_first(record: dict, done: int, total: int) -> None:
         if done == 1:
             raise KeyboardInterrupt
 
     with pytest.raises(KeyboardInterrupt):
-        run_translation(
-            str(chunks),
+        _run(
+            chunks,
             translator=None,
             limit=1,
             resume=True,
@@ -610,11 +577,11 @@ def test_a_reused_chunk_snapshot_keeps_the_records_beyond_the_window(tmp_path: P
 
 def test_resume_is_invalidated_by_a_changed_context_window(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator(), context_chars=0)
+    _run(chunks, translator=FakeTranslator(), context_chars=0)
 
     translator = FakeTranslator()
-    result = run_translation(
-        str(chunks), translator=translator, context_chars=12, resume=True
+    result = _run(
+        chunks, translator=translator, context_chars=12, resume=True
     )
 
     assert result.reused_count == 0
@@ -622,24 +589,32 @@ def test_resume_is_invalidated_by_a_changed_context_window(tmp_path: Path):
 
 
 def test_resume_is_invalidated_by_a_changed_glossary(tmp_path: Path):
-    __book, _chapters, chunks, chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator())
+    book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
+    run_translation(
+        str(chunks),
+        translator=FakeTranslator(),
+        canonarc_profile="lexicon",
+        canonarc_audit_draft=False,
+    )
 
-    victim = _files(chunks)[0]
-    glossary_file = chunk_glossary / f"{victim}.json"
+    glossary_file = book / "04-glossary" / "glossary.json"
     payload = json.loads(glossary_file.read_text(encoding="utf-8"))
-    payload["matched_terms"].append(
-        {"term": "New", "glossary_term": "New", "translation": "Novo", "category": "term"}
+    payload["entries"].append(
+        {"term": "New", "translation": "Novo", "category": "term"}
     )
     glossary_file.write_text(json.dumps(payload), encoding="utf-8")
 
     translator = FakeTranslator()
-    result = run_translation(str(chunks), translator=translator, resume=True)
+    result = run_translation(
+        str(chunks),
+        translator=translator,
+        canonarc_profile="lexicon",
+        canonarc_audit_draft=False,
+        resume=True,
+    )
 
-    assert result.reused_count == result.chunk_count - 1
-    assert [call["source"] for call in translator.calls] == [
-        (chunks / victim).read_text(encoding="utf-8")
-    ]
+    assert result.reused_count == 0
+    assert len(translator.calls) == result.chunk_count
 
 
 def test_resume_is_invalidated_by_a_changed_model(tmp_path: Path):
@@ -647,10 +622,10 @@ def test_resume_is_invalidated_by_a_changed_model(tmp_path: Path):
         name = "another/model"
 
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator())
+    _run(chunks, translator=FakeTranslator())
 
     translator = AnotherTranslator()
-    result = run_translation(str(chunks), translator=translator, resume=True)
+    result = _run(chunks, translator=translator, resume=True)
 
     assert result.reused_count == 0
     assert len(translator.calls) == result.chunk_count
@@ -658,10 +633,10 @@ def test_resume_is_invalidated_by_a_changed_model(tmp_path: Path):
 
 def test_resume_is_invalidated_by_a_changed_method(tmp_path: Path):
     _book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator(), method="auto")
+    _run(chunks, translator=FakeTranslator(), method="auto")
 
     translator = FakeTranslator()
-    result = run_translation(str(chunks), translator=translator, method="json", resume=True)
+    result = _run(chunks, translator=translator, method="json", resume=True)
 
     assert result.reused_count == 0
     assert len(translator.calls) == result.chunk_count
@@ -674,10 +649,10 @@ def test_a_non_resume_limited_run_keeps_the_records_of_the_other_chunks(tmp_path
     """Starting a limited run without ``--skip-if-present`` must not erase the
     record of every chunk it does not translate: their files are still valid."""
     book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator())
+    _run(chunks, translator=FakeTranslator())
 
     translator = FakeTranslator()
-    result = run_translation(str(chunks), translator=translator, limit=1, resume=False)
+    result = _run(chunks, translator=translator, limit=1, resume=False)
 
     assert result.resumed is False
     assert len(translator.calls) == 1
@@ -685,7 +660,7 @@ def test_a_non_resume_limited_run_keeps_the_records_of_the_other_chunks(tmp_path
     assert {record["filename"] for record in manifest["files"]} == set(_files(chunks))
 
     # The two untouched chunks are still reusable, so a full resume asks nothing.
-    resumed = run_translation(str(chunks), translator=None, resume=True)
+    resumed = _run(chunks, translator=None, resume=True)
     assert resumed.reused_count == len(_files(chunks))
     assert resumed.processed_count == 0
 
@@ -693,15 +668,15 @@ def test_a_non_resume_limited_run_keeps_the_records_of_the_other_chunks(tmp_path
 def test_an_interrupted_run_keeps_the_records_of_the_chunks_not_yet_reached(tmp_path: Path):
     """The per-chunk snapshot, not just the final write, has to carry them."""
     book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator())
+    _run(chunks, translator=FakeTranslator())
 
     def stop_after_first(record: dict, done: int, total: int) -> None:
         if done == 1:
             raise KeyboardInterrupt
 
     with pytest.raises(KeyboardInterrupt):
-        run_translation(
-            str(chunks),
+        _run(
+            chunks,
             translator=FakeTranslator(),
             resume=False,
             progress=stop_after_first,
@@ -715,10 +690,10 @@ def test_a_limited_run_in_a_new_language_does_not_carry_old_records(tmp_path: Pa
     """Records in the old pair are not valid in the new one, so they are dropped
     rather than mixed into the new manifest and reused by mistake."""
     book, _chapters, chunks, _chunk_glossary = _project(tmp_path)
-    run_translation(str(chunks), translator=FakeTranslator(), target_language="sr")
+    _run(chunks, translator=FakeTranslator(), target_language="sr")
 
-    run_translation(
-        str(chunks), translator=FakeTranslator(), target_language="hr", limit=1
+    _run(
+        chunks, translator=FakeTranslator(), target_language="hr", limit=1
     )
 
     manifest = load_translation_manifest(book / "08-translations")

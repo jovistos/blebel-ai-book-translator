@@ -19,11 +19,12 @@ from book_translator.core.artifacts import (
 )
 from book_translator.core.coerce import as_int as _int
 from book_translator.core.constants import (
+    CANONARC_BIBLE_JSON_FILENAME,
     CHAPTERS_DIRNAME,
-    CHUNK_GLOSSARY_DIRNAME,
     DEFAULT_TRANSLATION_ANCHOR_SENTENCES,
     DEFAULT_TRANSLATION_NEXT_SOURCE_PARAGRAPHS,
     DEFAULT_TRANSLATION_PREV_SOURCE_PARAGRAPHS,
+    GLOSSARY_CSV_FILENAME,
     GLOSSARY_DIRNAME,
     GLOSSARY_FILENAME,
     TOC_SCAN_LINES,
@@ -32,18 +33,15 @@ from book_translator.core.constants import (
 )
 from book_translator.core.llm import TokenUsage
 from book_translator.documents.chapters import (
-    chunk_glossary_dir,
     is_toc_filename,
     translations_dir,
 )
-from book_translator.documents.images import strip_images
-from book_translator.documents.window import matter_kind_of_name
 from book_translator.documents.chunks import (
     ChunkInput,
-    chunk_glossary_filename,
     discover_chunk_inputs,
     resolve_chunks_dir,
 )
+from book_translator.documents.images import strip_images
 from book_translator.documents.manifest import (
     load_chunk_manifest,
     load_split_manifest,
@@ -51,13 +49,12 @@ from book_translator.documents.manifest import (
 from book_translator.documents.text import (
     book_title_from_source,
 )
+from book_translator.documents.window import matter_kind_of_name
 from book_translator.stages.analysis.toc import detect_toc_block
-from book_translator.stages.chunk_glossary.matching import clean_term, load_glossary, match_key
 from book_translator.stages.dictionary.sentences import split_sentences
 from book_translator.stages.postprocess.titles import (
     chapter_number,
     find_title_candidate,
-    render_heading,
 )
 from book_translator.stages.postprocess.toc import (
     _parse_entries,
@@ -67,7 +64,6 @@ from book_translator.stages.postprocess.toc import (
 
 from .records import (
     ChunkTranslation,
-    GlossaryRow,
     TranslationResult,
 )
 from .translator import ChunkTranslator
@@ -76,32 +72,6 @@ from .translator import ChunkTranslator
 # --------------------------------------------------------------------------- #
 # inputs
 # --------------------------------------------------------------------------- #
-def resolve_chunk_glossary_dir(path: str | Path, chunks_path: str | Path) -> Path:
-    """Resolve a per-chunk glossary folder: explicit, or the chunks' sibling."""
-    if not path:
-        return chunk_glossary_dir(resolve_chunks_dir(chunks_path))
-    candidate = Path(path).expanduser()
-    if candidate.is_file():
-        return candidate.parent
-    if candidate.name == CHUNK_GLOSSARY_DIRNAME:
-        return candidate
-    nested = candidate / CHUNK_GLOSSARY_DIRNAME
-    if nested.is_dir():
-        return nested
-    return candidate
-
-
-def has_chunk_glossary_files(path: str | Path) -> bool:
-    """True when ``path`` holds at least one per-chunk glossary file."""
-    folder = Path(path).expanduser()
-    if not folder.is_dir():
-        return False
-    return any(
-        item.is_file() and item.name.endswith(".json") and not item.name.startswith("_")
-        for item in folder.glob("*.json")
-    )
-
-
 def _source_file(chunks_path: Path) -> str:
     """The source document path, from whichever manifest still records it.
 
@@ -133,68 +103,6 @@ def _book_title(chunks_path: Path, book_title: str = "") -> str:
     return book_title_from_source(_source_file(chunks_path), chunks_path, book_title)
 
 
-def load_chunk_glossary_rows(path: str | Path) -> list[GlossaryRow] | None:
-    """The binding rows of one chunk, or ``None`` when the file is missing.
-
-    ``matched_terms`` is stage 6's accepted retrieval and the authoritative list.
-    The glossary term is used as the row's term (not the inflected NER mention):
-    a prompt that lists ``Džordža → Džordž`` teaches the translator the wrong
-    citation form.
-    """
-    file = Path(path).expanduser()
-    if not file.is_file():
-        return None
-    try:
-        payload = json.loads(file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(payload, dict):
-        return None
-    raw = payload.get("matched_terms")
-    if not isinstance(raw, list):
-        raw = []
-    rows: list[GlossaryRow] = []
-    seen: set[str] = set()
-    for item in raw:
-        if not isinstance(item, dict):
-            continue
-        term = clean_term(item.get("glossary_term") or item.get("term"))
-        translation = " ".join(str(item.get("translation") or "").split())
-        if not term or not translation:
-            continue
-        key = match_key(term)
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        rows.append(
-            GlossaryRow(
-                term=term,
-                translation=translation,
-                category=str(item.get("category") or "terminology"),
-            )
-        )
-    return rows
-
-
-def load_book_glossary_rows(glossary_path: str | Path) -> list[GlossaryRow]:
-    """The whole book dictionary, for ``glossary_scope="book"``."""
-    rows: list[GlossaryRow] = []
-    seen: set[str] = set()
-    for entry in load_glossary(glossary_path):
-        key = match_key(entry.term)
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        rows.append(
-            GlossaryRow(
-                term=clean_term(entry.term),
-                translation=" ".join(str(entry.translation).split()),
-                category=entry.category or "terminology",
-            )
-        )
-    return rows
-
-
 # --------------------------------------------------------------------------- #
 # the run
 # --------------------------------------------------------------------------- #
@@ -204,26 +112,42 @@ def _glossary_fingerprint(
     chunk: ChunkInput,
     *,
     scope: str,
-    chunk_glossary_dir: Path,
     glossary_path: Path,
 ) -> str:
-    """A stable digest of the glossary rows this chunk's prompt would receive.
+    """A stable digest of the glossary/bible inputs for resume invalidation.
 
-    Chunk scope hashes the chunk's own rows, so a change to one chunk's terms
-    invalidates that chunk only; book scope hashes the whole dictionary, which is
-    the same input for every chunk. The rows are hashed, not the files: a
-    per-chunk JSON also records absolute paths and timestamps that do not change
-    the prompt, and hashing them would make a resumed run depend on where the
-    book folder lives.
+    Hashes the glossary entries / CSV rows rather than raw files so volatile
+    fields like absolute DB paths or export timestamps never break resume.
     """
-    if scope == "chunk":
-        rows = load_chunk_glossary_rows(
-            chunk_glossary_dir / chunk_glossary_filename(chunk.filename)
-        )
-    else:
-        rows = load_book_glossary_rows(glossary_path)
-    payload = [row.to_dict() for row in rows or []]
-    return sha256_text(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+    del chunk
+    if scope == "off":
+        return sha256_text("off")
+    gdir = glossary_path if glossary_path.is_dir() else glossary_path.parent
+    parts: list[str] = []
+    glossary_json = gdir / GLOSSARY_FILENAME
+    if glossary_json.is_file():
+        with contextlib.suppress(OSError, ValueError):
+            payload = json.loads(glossary_json.read_text(encoding="utf-8"))
+            entries = payload.get("entries") if isinstance(payload, dict) else payload
+            if isinstance(entries, list):
+                parts.append(
+                    "json:" + sha256_text(json.dumps(entries, ensure_ascii=False, sort_keys=True))
+                )
+    glossary_csv = gdir / GLOSSARY_CSV_FILENAME
+    if glossary_csv.is_file():
+        with contextlib.suppress(OSError):
+            parts.append("csv:" + sha256_text(glossary_csv.read_text(encoding="utf-8")))
+    if not parts:
+        bible_json = gdir / CANONARC_BIBLE_JSON_FILENAME
+        if bible_json.is_file():
+            with contextlib.suppress(OSError, ValueError):
+                payload = json.loads(bible_json.read_text(encoding="utf-8"))
+                if isinstance(payload, dict):
+                    payload = {k: v for k, v in payload.items() if not str(k).endswith("_at")}
+                parts.append(
+                    "bible:" + sha256_text(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+                )
+    return sha256_text("|".join(parts))
 
 
 def _model_identity(
@@ -500,7 +424,6 @@ def _debug_payload(
     source_language: str,
     target_language: str,
     scope: str,
-    chunk_glossary_path: str,
     glossary_path: str,
     provider: str,
     model: str,
@@ -517,7 +440,6 @@ def _debug_payload(
         "translator": translator,
         "glossary": {
             "scope": scope,
-            "chunk_glossary_path": chunk_glossary_path,
             "glossary_path": glossary_path,
             "missing": record.glossary_missing,
             "entry_count": record.glossary_term_count,
@@ -722,7 +644,6 @@ def write_translation_manifest(
         "provider": result.provider,
         "model": result.model,
         "chunks_path": result.chunks_path,
-        "chunk_glossary_path": result.chunk_glossary_path,
         "output_dir": result.output_dir,
         "prompts_dir": result.prompts_dir,
         "glossary_scope": result.glossary_scope,
@@ -907,7 +828,7 @@ def discover_translated_toc_titles(
             src_entries = source_toc.get("entries") or []
             if src_entries and len(src_entries) == len(trans_entries):
                 mapping: dict[str, str] = {}
-                for src_e, trans_e in zip(src_entries, trans_entries):
+                for src_e, trans_e in zip(src_entries, trans_entries, strict=False):
                     target_file = src_e.get("chapter_filename")
                     if target_file and trans_e.get("title"):
                         mapping[target_file] = trans_e["title"]
@@ -919,7 +840,7 @@ def discover_translated_toc_titles(
     if len(trans_entries) == len(body_chapters):
         return {
             chap_name: trans_e["title"]
-            for chap_name, trans_e in zip(body_chapters, trans_entries)
+            for chap_name, trans_e in zip(body_chapters, trans_entries, strict=False)
             if trans_e.get("title")
         }
 

@@ -188,17 +188,10 @@ def test_wizard_json_output(capsys: pytest.CaptureFixture) -> None:
 
 
 def test_checkpoint_pause_glossary_displays_csv(tmp_path, capsys: pytest.CaptureFixture) -> None:
-    from book_translator.stages.glossary.artifacts import write_glossary, write_glossary_csv
-    from book_translator.stages.glossary.book import GlossaryBook
-    from book_translator.stages.glossary.records import GlossaryResult, GlossaryTerm
-
     glossary_dir = tmp_path / "04-glossary"
     glossary_dir.mkdir(parents=True)
-    book = GlossaryBook()
-    book.lock(GlossaryTerm(term="Gatsby", category="character", translation="Getsbi", chapter_filename="01.md"))
-    result = GlossaryResult(ok=True, chapters_path="", sentences_dir="", output_dir=str(glossary_dir))
-    write_glossary(glossary_dir, result, book)
-    csv_file = write_glossary_csv(glossary_dir, result, book)
+    csv_file = glossary_dir / "glossary.csv"
+    csv_file.write_text("canonical_name,kind,target_name\nGatsby,character,Getsbi\n", encoding="utf-8")
 
     driver = MagicMock(spec=PipelineDriver)
     driver.glossary_out = glossary_dir
@@ -218,19 +211,18 @@ def test_checkpoint_pause_glossary_displays_csv(tmp_path, capsys: pytest.Capture
 
 
 def test_checkpoint_pause_syncs_csv_edits(tmp_path) -> None:
-    import json
-
-    from book_translator.stages.glossary.artifacts import write_glossary, write_glossary_csv
-    from book_translator.stages.glossary.book import GlossaryBook
-    from book_translator.stages.glossary.records import GlossaryResult, GlossaryTerm
+    from book_translator.core.canonarc import canonarc_db_path, make_canonarc_engine
 
     glossary_dir = tmp_path / "04-glossary"
     glossary_dir.mkdir(parents=True)
-    book = GlossaryBook()
-    book.lock(GlossaryTerm(term="Gatsby", category="character", translation="Getsbi", chapter_filename="01.md"))
-    result = GlossaryResult(ok=True, chapters_path="", sentences_dir="", output_dir=str(glossary_dir))
-    write_glossary(glossary_dir, result, book)
-    csv_file = write_glossary_csv(glossary_dir, result, book)
+    csv_file = glossary_dir / "glossary.csv"
+    csv_file.write_text(
+        "term,category,translation,chapter_filename\nGatsby,character,Veliki Getsbi,01.md\n",
+        encoding="utf-8",
+    )
+    db_file = canonarc_db_path(glossary_dir)
+    engine = make_canonarc_engine(db_file, profile="lexicon")
+    engine.close()
 
     driver = MagicMock(spec=PipelineDriver)
     driver.glossary_out = glossary_dir
@@ -238,39 +230,20 @@ def test_checkpoint_pause_syncs_csv_edits(tmp_path) -> None:
     driver.console = MagicMock()
     driver.console.is_rich = False
 
-    # Simulate user editing the CSV file
-    csv_file.write_text("term,category,translation,chapter_filename\nGatsby,character,Veliki Getsbi,01.md\n", encoding="utf-8")
-
     record = PhaseRecord(name="glossary", ok=True)
     with patch("builtins.input", side_effect=["c"]):
         res = PipelineDriver._checkpoint_pause(driver, "glossary", record)
         assert res is True
 
-    # Check that glossary.json was updated with the edited translation
-    data = json.loads((glossary_dir / "glossary.json").read_text(encoding="utf-8"))
-    assert data["entries"][0]["translation"] == "Veliki Getsbi"
-    driver.console.info.assert_called_with("  ✓ Applied 1 translation update(s) and 0 new term(s) from glossary.csv")
-
-
-def test_chunk_glossary_load_syncs_csv(tmp_path) -> None:
-    from book_translator.stages.chunk_glossary.matching import load_glossary
-    from book_translator.stages.glossary.artifacts import write_glossary, write_glossary_csv
-    from book_translator.stages.glossary.book import GlossaryBook
-    from book_translator.stages.glossary.records import GlossaryResult, GlossaryTerm
-
-    glossary_dir = tmp_path / "04-glossary"
-    glossary_dir.mkdir(parents=True)
-    book = GlossaryBook()
-    book.lock(GlossaryTerm(term="Daisy", category="character", translation="Dejzi", chapter_filename="01.md"))
-    result = GlossaryResult(ok=True, chapters_path="", sentences_dir="", output_dir=str(glossary_dir))
-    write_glossary(glossary_dir, result, book)
-    csv_file = write_glossary_csv(glossary_dir, result, book)
-
-    # Edit CSV
-    csv_file.write_text("term,category,translation,chapter_filename\nDaisy,character,Dejzi Bjukenan,01.md\n", encoding="utf-8")
-
-    entries = load_glossary(glossary_dir / "glossary.json")
-    assert len(entries) == 1
-    assert entries[0].term == "Daisy"
-    assert entries[0].translation == "Dejzi Bjukenan"
+    engine = make_canonarc_engine(db_file, profile="lexicon")
+    try:
+        entities = engine.store.get_all_active_entities("main", 1)
+        assert any(
+            ent.canonical_name == "Gatsby"
+            and ent.base_attributes.get("target_name") == "Veliki Getsbi"
+            for ent in entities
+        )
+    finally:
+        engine.close()
+    driver.console.info.assert_called_with("  ✓ Synced glossary.csv edits into canonarc.sqlite")
 

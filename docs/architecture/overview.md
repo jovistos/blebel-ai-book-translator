@@ -2,7 +2,7 @@
 
 The **blebel-ai-book-translator** (`book-translator`) repository provides an industrial-grade translation pipeline that turns long, complex books (EPUB, text-based PDF, or Markdown) into publisher-quality translated EPUB 3 books and Markdown editions.
 
-Rather than feeding entire manuscripts into monolithic LLM prompts or relying on unstructured chat completions, `book-translator` implements a **staged, verifiable agentic pipeline** combining **specialized LangGraph state machine agents**, **rigorous deterministic funnels**, and optional [**CanonArc**](https://github.com/jovistos/canonarc) narrative memory & continuity QA.
+Rather than feeding entire manuscripts into monolithic LLM prompts or relying on unstructured chat completions, `book-translator` implements a **staged, verifiable agentic pipeline** combining **specialized LangGraph state machine agents**, **rigorous deterministic funnels**, and [**CanonArc**](https://github.com/jovistos/canonarc) narrative memory & continuity QA.
 
 ---
 
@@ -22,26 +22,23 @@ flowchart TD
         Preprocess --> C2["03-preprocessed/ (Cleaned Chapters)"]
     end
 
-    subgraph S4["Terminology Extraction (Funnels + LLM)"]
+    subgraph S4["Terminology & Series Bible (Funnels + CanonArc)"]
         C2 --> Dict["Stage 4: Sentence Funnel + NER (CLASSLA/Stanza)"]
         Dict --> R3["04-reduced/ & 04-reduced-unique/"]
-        R3 --> Gloss["Stage 4: Glossary Builder (Structured LLM Accumulator)"]
-        Gloss --> G4["04-glossary/glossary.json"]
+        R3 --> Gloss["Stage 4: CanonArc BibleBuilder"]
+        Gloss --> G4["canonarc.sqlite + 04-glossary/bible.json"]
     end
 
-    subgraph S5_6["Chunking & Term Alignment"]
+    subgraph S5["Chunking"]
         C2 --> Chunk["Stage 5: Recursive Chunker (chonkie)"]
         Chunk --> K5["05-chunks/ (Byte-Reversible)"]
-        K5 --> CG["Stage 6: Chunk Glossary (NER + rapidfuzz)"]
-        G4 --> CG
-        CG --> CG6["06-chunk-glossary/<chunk>.json"]
     end
 
     subgraph S7_8["Translation & Localization"]
         K5 --> Matter["Stage 7: Matter Agent (Web Search + BleBel Credit)"]
         Matter --> T7["08-translations/ (Localized Matter Chunks)"]
-        K5 --> Trans["Stage 8: Body Translator (Structured LLM)"]
-        CG6 --> Trans
+        K5 --> Trans["Stage 8: Body Translator (Structured LLM + CanonArc)"]
+        G4 --> Trans
         Trans --> T7
     end
 
@@ -105,7 +102,6 @@ classDiagram
         +Stage 1: Conversion (docling text extraction)
         +Stage 4: Dictionary Funnel (Sentence filtering & NER)
         +Stage 5: Chunking (chonkie recursive boundary slicer)
-        +Stage 6: Chunk Glossary (rapidfuzz fuzzy joiner)
         +Quality Gate: Chapter Openings Audit (openings repair)
         +Stage 9: Assembly (Manifest-directed join)
         +Stage 11: Binding (Markdown concatenation)
@@ -113,15 +109,15 @@ classDiagram
     }
 
     class Structured_LLM_Stages {
-        +Stage 4: Glossary (Sequential Term Accumulator)
-        +Stage 8: Translation (Chunk-by-Chunk Structured LLM)
+        +Stage 4: CanonArc Series Bible Bootstrap
+        +Stage 8: Translation (Chunk-by-Chunk Structured LLM + CanonArc)
     }
 ```
 
 * **LangGraph Agents:** Used when heuristics alone are insufficient to resolve ambiguous semantic layout (e.g., distinguishing a printed book title at the top of a page from an internal section header, or synthesizing publisher-grade front matter).
-* **Deterministic Funnels:** Used wherever mathematical or string-exact precision is required. Chunker, fuzzy dictionary matcher, chunk assembler, and EPUB compiler never invoke an LLM.
+* **Deterministic Funnels:** Used wherever mathematical or string-exact precision is required. Chunker, chunk assembler, and EPUB compiler never invoke an LLM.
 * **Structured LLM Stages:** Single-purpose, schema-enforced Pydantic invocation loops (`StructuredCaller` in [book_translator/core/llm.py](../../book_translator/core/llm.py)) with automatic retries and JSON-mode fallback.
-* **Narrative Memory & Continuity QA ([CanonArc](https://github.com/jovistos/canonarc)):** Optional single-file SQLite world-state engine (`canonarc.sqlite`, powered by [`canonarc`](https://github.com/jovistos/canonarc)) that replaces static per-chunk NER lookup (Stage 6) with Series Bible bootstrapping (Stage 4), dynamic inflection/register/voice/episode context and pre-commit QA auto-repair (Stage 8), and deterministic book-wide auditing (`book-translator audit`).
+* **Narrative Memory & Continuity QA ([CanonArc](https://github.com/jovistos/canonarc)):** Single-file SQLite world-state engine (`canonarc.sqlite`, powered by [`canonarc`](https://github.com/jovistos/canonarc), default `full` profile) providing Series Bible bootstrapping (Stage 4), dynamic inflection/register/voice/episode context and pre-commit QA auto-repair (Stage 8), and deterministic book-wide auditing (`book-translator audit`).
 
 ---
 

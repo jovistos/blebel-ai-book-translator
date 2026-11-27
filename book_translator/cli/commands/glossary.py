@@ -10,8 +10,6 @@ from typing import Any
 from book_translator.core.constants import (
     CANONARC_PROFILES,
     DEFAULT_CANONARC_PROFILE,
-    DEFAULT_GLOSSARY_ATTEMPTS,
-    DEFAULT_GLOSSARY_CHUNK_CHARS,
     DEFAULT_SOURCE_LANGUAGE,
     DEFAULT_TARGET_LANGUAGE,
 )
@@ -40,9 +38,8 @@ def add_parser(sub: Any) -> None:
     """Register this command's parser (the help text is snapshot-tested)."""
     p_gloss = sub.add_parser(
         "glossary",
-        help="stage 4: walk the reduced chapters first to last and build one "
-        "book-wide dictionary (term, category, locked target-language translation, "
-        "context) with an LLM, feeding each chapter the dictionary so far",
+        help="stage 4: bootstrap the book's CanonArc Series Bible (canonarc.sqlite, "
+        "bible.json, glossary.csv, glossary.json, glossary.md) from the reduced chapters",
     )
     parents.add_book(p_gloss, required=False)
     p_gloss.add_argument(
@@ -98,48 +95,6 @@ def add_parser(sub: Any) -> None:
         help="also mine the back matter (skipped by default)",
     )
     p_gloss.add_argument(
-        "--max-attempts",
-        type=int,
-        default=DEFAULT_GLOSSARY_ATTEMPTS,
-        help="model calls allowed per chapter before it is reported as failed "
-        f"(default: {DEFAULT_GLOSSARY_ATTEMPTS})",
-    )
-    p_gloss.add_argument(
-        "--extraction-method",
-        choices=("auto", "structured", "json"),
-        default="auto",
-        help="'auto' asks for native structured output and falls back to JSON mode on "
-        "the last attempt (default)",
-    )
-    p_gloss.add_argument(
-        "--max-tokens",
-        type=int,
-        default=8192,
-        help="response cap per model call (default: 8192); 0 leaves it to the provider",
-    )
-    p_gloss.add_argument(
-        "--max-chapter-chars",
-        type=int,
-        default=DEFAULT_GLOSSARY_CHUNK_CHARS,
-        help="split a chapter larger than this into parts, carrying the dictionary "
-        f"across them (default: {DEFAULT_GLOSSARY_CHUNK_CHARS})",
-    )
-    p_gloss.add_argument(
-        "--max-context-entries",
-        type=int,
-        default=0,
-        help="cap the dictionary sent with each chapter (0 = send all; a cap trades a "
-        "little consistency for input tokens on a long book)",
-    )
-    p_gloss.add_argument(
-        "--resume",
-        "--skip-if-present",
-        dest="resume",
-        action="store_true",
-        help="reuse the glossary and the chapters already in the manifest, and start "
-        "at the first chapter that is missing",
-    )
-    p_gloss.add_argument(
         "--first-chapters",
         "--chapters",
         dest="first_chapters",
@@ -182,8 +137,8 @@ def add_parser(sub: Any) -> None:
         "--canonarc-profile",
         choices=CANONARC_PROFILES,
         default=DEFAULT_CANONARC_PROFILE,
-        help="build the Step-0 Series Bible via CanonArc instead of the legacy "
-        "glossary builder ('off' = legacy default, 'lexicon'/'state'/'full' = CanonArc)",
+        help="CanonArc profile for the Step-0 Series Bible "
+        f"(default: {DEFAULT_CANONARC_PROFILE}; 'off' skips glossary building)",
     )
     p_gloss.add_argument(
         "--canonarc-db",
@@ -246,7 +201,7 @@ def cmd_glossary(args: argparse.Namespace) -> int:
         print(f"glossary={out_dir.expanduser().resolve()}")
         print(
             f"language={args.source_language} -> {args.target_language}  "
-            f"model={where}  method={args.extraction_method}  attempts<={args.max_attempts}"
+            f"model={where}  canonarc={getattr(args, 'canonarc_profile', DEFAULT_CANONARC_PROFILE)}"
         )
         skipped = []
         if not args.include_front_matter:
@@ -269,14 +224,8 @@ def cmd_glossary(args: argparse.Namespace) -> int:
             target_language=args.target_language,
             book_title=args.book_title or "",
             settings=settings,
-            max_attempts=args.max_attempts,
-            method=args.extraction_method,
-            max_tokens=args.max_tokens or None,
-            chunk_chars=args.max_chapter_chars,
-            max_context_entries=args.max_context_entries,
             include_front_matter=args.include_front_matter,
             include_back_matter=args.include_back_matter,
-            skip_if_present=args.resume,
             dry_run=args.dry_run,
             limit=limit,
             progress=None if args.quiet else _glossary_progress,

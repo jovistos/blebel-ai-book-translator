@@ -19,7 +19,6 @@ def build_translation_result(
         return TranslationResult(
             ok=True,
             chunks_path=str(plan.source_dir),
-            chunk_glossary_path=str(plan.resolved_chunk_glossary),
             output_dir=str(plan.out_dir),
             prompts_dir=str(plan.prompt_dir),
             source_language=plan.source_language,
@@ -55,7 +54,6 @@ def build_translation_result(
     return TranslationResult(
         ok=bool(records) and all(record.ok for record in records) and not outcome.errors,
         chunks_path=str(plan.source_dir),
-        chunk_glossary_path=str(plan.resolved_chunk_glossary),
         output_dir=str(plan.out_dir),
         prompts_dir=str(plan.prompt_dir) if plan.write_prompts else "",
         source_language=plan.source_language,
@@ -66,7 +64,7 @@ def build_translation_result(
         provider=str(getattr(plan.settings, "provider", "") or ""),
         model=str(getattr(plan.settings, "model", "") or ""),
         glossary_scope=plan.scope,
-        glossary_entries=len(plan.book_rows) if plan.scope == "book" else 0,
+        glossary_entries=0,
         chunk_count=len(records),
         ok_count=sum(1 for record in records if record.ok),
         processed_count=len(plan.pending),

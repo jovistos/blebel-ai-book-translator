@@ -37,7 +37,7 @@ def _format_size(size_bytes: int) -> str:
 
 
 def _print_language_codes(console: Any = None) -> None:
-    from book_translator.stages.glossary.prompts import LANGUAGE_NAMES
+    from book_translator.core.languages import LANGUAGE_NAMES
 
     items = sorted(LANGUAGE_NAMES.items(), key=lambda x: x[0].lower())
     chunked = [items[i : i + 3] for i in range(0, len(items), 3)]
@@ -108,8 +108,8 @@ def cmd_wizard(args: argparse.Namespace) -> int:
             DEFAULT_SOURCE_LANGUAGE,
             DEFAULT_TARGET_LANGUAGE,
         )
+        from book_translator.core.languages import LANGUAGE_NAMES
         from book_translator.paths import default_output_dir
-        from book_translator.stages.glossary.prompts import LANGUAGE_NAMES
 
         input_dir = default_input_dir()
         books = _list_input_books(input_dir)
@@ -326,7 +326,7 @@ def cmd_wizard(args: argparse.Namespace) -> int:
 
     if pname != "Convert Only":
         from book_translator.core.constants import DEFAULT_SOURCE_LANGUAGE, DEFAULT_TARGET_LANGUAGE
-        from book_translator.stages.glossary.prompts import LANGUAGE_NAMES, language_name
+        from book_translator.core.languages import LANGUAGE_NAMES, language_name
 
         if console:
             console.print("\n[bold cyan]Language Configuration[/bold cyan]")
@@ -378,21 +378,20 @@ def cmd_wizard(args: argparse.Namespace) -> int:
 
         canonarc_choices = [
             (
-                "lexicon",
-                "Series Bible + inflection-aware lookup + pre-commit QA audit "
-                "(Recommended for non-fiction; skips Stage 6, zero extra LLM calls)",
+                "full",
+                "Series Bible + register/mood tracking + Voice Bank & Episodic Memory (Default)",
             ),
             (
                 "state",
-                "Adds character moods, aliases & Vi/ti register tracking (Recommended for novels)",
+                "Series Bible + character moods, aliases & Vi/ti register tracking (Standard novels)",
             ),
             (
-                "full",
-                "Adds Voice Bank & Episodic Memory + flashback safety (Complex fiction / series)",
+                "lexicon",
+                "Series Bible + inflection-aware lookup + pre-commit QA audit (Zero extra per-chunk LLM calls)",
             ),
             (
                 "off",
-                "Legacy pipeline (flat glossary.json + Stage 6 per-chunk NER)",
+                "No glossary or narrative memory (plain translation)",
             ),
         ]
         if console:
@@ -408,11 +407,11 @@ def cmd_wizard(args: argparse.Namespace) -> int:
             for idx, (cprof, cdesc) in enumerate(canonarc_choices, start=1):
                 print(f"  [{idx}] {cprof:<8} — {cdesc}")
 
-        ca_input = input("Select CanonArc profile (1-4, default 1 = lexicon): ").strip()
+        ca_input = input("Select CanonArc profile (1-4, default 1 = full): ").strip()
         ca_idx = int(ca_input) - 1 if ca_input.isdigit() and 1 <= int(ca_input) <= len(canonarc_choices) else 0
         ca_profile = canonarc_choices[ca_idx][0]
+        cmd_flags.extend(["--canonarc-profile", ca_profile])
         if ca_profile != "off":
-            cmd_flags.extend(["--canonarc-profile", ca_profile])
 
             available_bibles = _list_series_bibles(default_output_dir())
             if available_bibles:

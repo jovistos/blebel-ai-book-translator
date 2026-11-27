@@ -36,20 +36,17 @@ data/
         │   └── 01-chapter-1.md
         ├── 04-reduced-unique/                <- Stage 4: First mentions only
         │   └── 01-chapter-1.md
-        ├── 04-glossary/                      <- Stage 4: Book terminology / Series Bible
-        │   ├── bible.json                    <- CanonArc lossless Series Bible (when enabled)
+        ├── 04-glossary/                      <- Stage 4: CanonArc Series Bible & exports
+        │   ├── bible.json                    <- CanonArc lossless Series Bible
         │   ├── glossary.csv                  <- Excel-friendly editable glossary
-        │   ├── glossary.json                 <- Legacy-compatible machine-readable glossary
+        │   ├── glossary.json                 <- Machine-readable glossary export
         │   ├── glossary.md
         │   └── _glossary_manifest.json
-        ├── canonarc.sqlite                   <- Single-file CanonArc narrative memory DB (when enabled)
+        ├── canonarc.sqlite                   <- Single-file CanonArc narrative memory DB
         ├── 05-chunks/                        <- Stage 5: Reversible chunks
         │   ├── 00001-01-chapter-1-0000.md
         │   ├── 00002-01-chapter-1-0001.md
         │   └── _chunk_manifest.json
-        ├── 06-chunk-glossary/                <- Stage 6: Per-chunk terms
-        │   ├── 00001-01-chapter-1-0000.md.json
-        │   └── _chunk_glossary_manifest.json
         ├── 07-matter/                       <- Stage 7: Matter plan & metadata
         │   ├── book-plan.json
         │   ├── _matter_manifest.json         <- Chunk metadata & image recreation records
@@ -123,29 +120,6 @@ Guarantees byte-for-byte reconstruction:
     }
   ],
   "reconstruction_byte_exact": true
-}
-```
-
-### C. Stage 6 Chunk Glossary (`06-chunk-glossary/<chunk>.md.json`)
-Supplies matched entities directly to translation prompts:
-```json
-{
-  "chunk": "00001-01-chapter-1-0000.md",
-  "chapter": "01-chapter-1.md",
-  "matched_terms": [
-    {
-      "source": "Daisy Buchanan",
-      "target": "Dejzi Bjukenen",
-      "category": "character",
-      "similarity_score": 100.0
-    },
-    {
-      "source": "East Egg",
-      "target": "Ist Eg",
-      "category": "location",
-      "similarity_score": 100.0
-    }
-  ]
 }
 ```
 

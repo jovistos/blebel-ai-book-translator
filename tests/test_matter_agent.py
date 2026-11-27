@@ -399,14 +399,12 @@ def _write_chunk_glossary(chunks: Path, output: Path) -> None:
 
 def test_the_body_translation_stage_skips_matter_chunks(tmp_path: Path):
     _chapters, chunks = _book(tmp_path)
-    glossary = tmp_path / "06-chunk-glossary"
-    _write_chunk_glossary(chunks, glossary)
     translator = _Translator()
 
     result = run_translation(
         str(chunks),
         str(tmp_path / "08-translations"),
-        chunk_glossary_path=str(glossary),
+        canonarc_profile="off",
         source_language="en",
         target_language="sr",
         translator=translator,
@@ -429,7 +427,7 @@ def test_the_body_translation_stage_needs_no_glossary_when_only_matter_remains(t
     result = run_translation(
         str(chunks),
         str(tmp_path / "08-translations"),
-        chunk_glossary_path=str(tmp_path / "missing"),
+        canonarc_profile="off",
         source_language="en",
         target_language="sr",
         translator=translator,

@@ -25,7 +25,6 @@ class PhaseState:
     cleaned: bool = False
     chunked: bool = False
     chunk_missing: bool = False
-    chunk_glossaried: bool = False
     translated: bool = False
     mattered: bool = False
     matter_plan: dict[str, Any] = field(default_factory=dict)

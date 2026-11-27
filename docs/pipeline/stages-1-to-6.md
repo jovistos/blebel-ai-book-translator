@@ -131,16 +131,20 @@ Stage 4 brings together entity sentence reduction (`dictionary` command) and LLM
 * `data/output/<book>/04-reduced/*.md`
 * `data/output/<book>/04-reduced-unique/*.md`
 * `data/output/<book>/04-reduced/_reduced_manifest.json`
-* `data/output/<book>/04-glossary/glossary.json` (Machine-readable term dictionary)
+* `data/output/<book>/canonarc.sqlite` (Single-file CanonArc narrative memory database)
+* `data/output/<book>/04-glossary/bible.json` (Lossless CanonArc Series Bible)
+* `data/output/<book>/04-glossary/glossary.csv` (Excel-friendly editable glossary with BOM & provenance)
+* `data/output/<book>/04-glossary/glossary.json` (Machine-readable glossary export)
 * `data/output/<book>/04-glossary/glossary.md` (Human-readable markdown table)
 * `data/output/<book>/04-glossary/_glossary_manifest.json`
 
-#### CanonArc Series Bible Mode (`--canonarc-profile lexicon|state|full`)
-When [**CanonArc**](https://github.com/jovistos/canonarc) (`https://github.com/jovistos/canonarc`) is enabled, Stage 4b feeds the same `04-reduced-unique/` chapters into `canonarc.bootstrap_bible()` at `step=0` (with content-addressed caching under `04-glossary/.canonarc_cache/`):
+#### CanonArc Series Bible Bootstrap (Default: `--canonarc-profile full`)
+Stage 4b feeds `04-reduced-unique/` chapters into [**CanonArc**](https://github.com/jovistos/canonarc)'s `bootstrap_bible()` at `step=0` (with content-addressed caching under `04-glossary/.canonarc_cache/`):
 * Stores rich entities (`target_name`, `gender`, `declension`, `notes`, `kind`), aliases/epithets, and optional batched inflections in `data/output/<book>/canonarc.sqlite`.
 * Supports **Book 2+ continuity** via `--series-bible <path/to/book1/bible.json|glossary.csv>`.
-* Exports `04-glossary/bible.json` (lossless), `04-glossary/glossary.csv` (Excel BOM + provenance), `04-glossary/glossary.md`, and a backward-compatible `04-glossary/glossary.json`.
+* Exports `04-glossary/bible.json`, `04-glossary/glossary.csv`, `04-glossary/glossary.md`, and `04-glossary/glossary.json`.
 * Any manual edits in `glossary.csv` or `bible.json` are synced back idempotently (`sync_bible_if_changed`) before Stage 8 runs.
+* Pass `--canonarc-profile off` to skip glossary/Series Bible bootstrapping and translate without a glossary.
 
 ---
 
@@ -166,37 +170,5 @@ When [**CanonArc**](https://github.com/jovistos/canonarc) (`https://github.com/j
 * `data/output/<book>/05-chunks/_chunk_manifest.json`
 * `data/output/<book>/05-chunks/_chunk_trace.json`
 
----
-
-## Stage 6: Chunk Glossary (`book_translator.stages.chunk_glossary`)
-
-> **Question Answered:** *Which locked glossary terms does this specific chunk actually mention?*
-
-### Purpose & Two-Phase Design
-Sending a 500-term book glossary to an LLM for every single 1000-token chunk would waste tokens and distract the model with irrelevant names. Stage 6 attaches *only* the terms relevant to each chunk.
-
-The stage runs in two strict sequential phases with **zero LLM calls**:
-
-```mermaid
-flowchart LR
-    subgraph Phase1["Phase 1: Chunk NER Tagging"]
-        C5["05-chunks/<chunk>.md"] --> NER["NER Backend (CLASSLA / Stanza)"]
-        NER --> RawTerms["Raw Chunk Entities (PER, LOC, ORG)"]
-    end
-
-    subgraph Phase2["Phase 2: Fuzzy Glossary Matching"]
-        RawTerms --> Fuzzy["rapidfuzz Matching (Threshold >= 95%)"]
-        G4["04-glossary/glossary.json"] --> Fuzzy
-        Fuzzy --> Matched["06-chunk-glossary/<chunk>.md.json"]
-    end
-```
-
-1. **Phase 1 (Chunk NER):** The NER tagger processes all chunks across the book to discover every candidate proper noun in its local context.
-2. **Phase 2 (Fuzzy Retrieval):** For each discovered term, `rapidfuzz` matches against `04-glossary/glossary.json`. Any match exceeding the similarity threshold (default: 95%) is added to the chunk's `matched_terms` list.
-
-### Artifacts Written
-* `data/output/<book>/06-chunk-glossary/<chunk>.md.json` (One JSON file per chunk)
-* `data/output/<book>/06-chunk-glossary/_chunk_glossary_manifest.json`
-
 > [!NOTE]
-> **Automatically Skipped Under [CanonArc](https://github.com/jovistos/canonarc):** When `--canonarc-profile` is set to `lexicon`, `state`, or `full`, Stage 6 is bypassed automatically. Stage 8 resolves entities, aliases, and inflections dynamically per chunk directly from `canonarc.sqlite`.
+> **What Happened to Stage 6 (`chunk_glossary`)?** The legacy Stage 6 per-chunk NER + `rapidfuzz` glossary matcher has been removed. Stage 8 now resolves entities, aliases, inflections, character states, and Voice Bank anchors dynamically per chunk directly from `canonarc.sqlite`.
