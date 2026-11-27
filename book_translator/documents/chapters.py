@@ -110,18 +110,6 @@ def chunks_dir(output_dir: str | Path) -> Path:
     return resolve_stage_dir(output_dir, "chunks")
 
 
-def chunk_glossary_dir(output_dir: str | Path) -> Path:
-    """Default stage-6 output: a sibling of ``05-chunks/``, never over it.
-
-    One JSON file per chunk, named after the chunk (``<chunk>.json``), so a
-    translation run can go from a chunk it is about to send to the exact terms it
-    has to obey without reading the book-level manifest. Handed the chunks folder
-    it puts ``06-chunk-glossary/`` beside it, in the same book folder; handed the
-    book folder it does the same.
-    """
-    return resolve_stage_dir(output_dir, "chunk_glossary")
-
-
 def translations_dir(output_dir: str | Path) -> Path:
     """Default stage-8 output: a sibling of ``05-chunks/``, never over it.
 

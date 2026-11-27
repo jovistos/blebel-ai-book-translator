@@ -262,16 +262,6 @@ GLOSSARY_TRACE_FILENAME = "_glossary_trace.json"
 DEFAULT_SOURCE_LANGUAGE = "en"
 DEFAULT_TARGET_LANGUAGE = "sr"
 
-#: Extraction attempts per chapter before the chapter is reported as failed. Two
-#: extra attempts cost far less than a chapter whose names never make it into the
-#: dictionary, and a retry is what turns "the model wrote prose around the JSON"
-#: into a usable answer.
-DEFAULT_GLOSSARY_ATTEMPTS = 3
-#: Characters of one chapter's reduced file sent in a single model call. A chapter
-#: longer than this is split on line boundaries and the dictionary is carried
-#: across the parts, so a 100-page chapter still fits a small context window.
-DEFAULT_GLOSSARY_CHUNK_CHARS = 24_000
-
 
 # --------------------------------------------------------------------------- #
 # Chunking stage (stage 5)
@@ -303,65 +293,13 @@ CHUNK_MANIFEST_FILENAME = "_chunk_manifest.json"
 CHUNK_TRACE_FILENAME = "_chunk_trace.json"
 
 # --------------------------------------------------------------------------- #
-# Chunk glossary stage (stage 6)
+# Translation stage (stage 8)
 #
-# Stage 6 is the bridge between stage 4's book-wide dictionary and stage 5's
-# translation-sized chunks. It runs in two phases, and the order is the design:
-#
-#   phase 1 — NER over *every* chunk first, collecting the entity terms per
-#             chunk. No glossary lookup happens until the last chunk has been
-#             tagged, so the run has one complete picture before it decides what
-#             any chunk means.
-#   phase 2 — for every term collected in phase 1, fuzzy-retrieve the matching
-#             glossary entry (rapidfuzz) and write the relevant terms next to the
-#             chunk, under the chunk's own name.
-#
-# The match is a *retrieval*, not a translation: stage 4 already locked the
-# rendering, and stage 6 only attaches it to the chunks that need it.
-# --------------------------------------------------------------------------- #
-
-#: Stage 6 writes next to ``05-chunks/``, never over it.
-CHUNK_GLOSSARY_DIRNAME = "06-chunk-glossary"
-CHUNK_GLOSSARY_MANIFEST_FILENAME = "_chunk_glossary_manifest.json"
-CHUNK_GLOSSARY_TRACE_FILENAME = "_chunk_glossary_trace.json"
-
-#: Fuzzy-match score, on rapidfuzz's 0..100 scale. 95 means "the extracted term
-#: and the glossary term differ by at most a typo or two"; lower is more
-#: permissive, higher is closer to exact. The stage prints the value it used.
-DEFAULT_CHUNK_GLOSSARY_THRESHOLD = 95.0
-#: The rapidfuzz scorer used for retrieval. ``ratio`` is strict and predictable;
-#: ``token_sort_ratio`` ignores word order, ``wratio`` tolerates partial names.
-DEFAULT_CHUNK_GLOSSARY_SCORER = "ratio"
-#: Scorers offered on the command line. Keys map to ``rapidfuzz.fuzz`` functions.
-CHUNK_GLOSSARY_SCORERS: tuple[str, ...] = (
-    "ratio",
-    "token_sort_ratio",
-    "token_set_ratio",
-    "wratio",
-    "partial_ratio",
-    "qratio",
-)
-#: Candidates retrieved per extracted term. The best one is the match; the rest
-#: are kept as alternatives in the trace, so a near miss is visible.
-DEFAULT_CHUNK_GLOSSARY_CANDIDATES = 3
-#: Terms shorter than this (after stripping punctuation) are NER noise, not
-#: dictionary material: single letters, stray initials, page numbers.
-DEFAULT_CHUNK_GLOSSARY_MIN_TERM_CHARS = 2
-
-# --------------------------------------------------------------------------- #
-# Translation stage (stage 7)
-#
-# Stage 7 is the end product the first six stages were built for. It walks the
-# chunks in reading order and asks the model to translate exactly one chunk per
-# call, handing it the glossary rows stage 6 attached to that chunk. Every call
-# is structured output validated by Pydantic (the answer is one JSON object with
+# Stage 8 walks the chunks in reading order and asks the model to translate
+# exactly one chunk per call, handing it dynamic CanonArc narrative memory
+# context (or no glossary when ``canonarc_profile="off"``). Every call is
+# structured output validated by Pydantic (the answer is one JSON object with
 # a single ``translation`` field), retried with the failure named, and priced.
-#
-# Two folders come out of it: ``07-translations/`` holds the translated text of each
-# chunk under the chunk's own name, and ``07-translation-prompts/`` holds the whole
-# input of every call — system prompt, user prompt, the serialised messages, the
-# glossary sent, and the source chunk — so a bad translation can be debugged
-# without reconstructing the prompt by hand.
 # --------------------------------------------------------------------------- #
 
 #: Stage 8 writes next to ``05-chunks/``, never over it.
@@ -396,10 +334,9 @@ DEFAULT_TRANSLATION_RAW_CHARS = 2_000
 #: structured output and moves to plain JSON mode only when the provider rejects
 #: the schema; ``structured`` insists on the schema; ``json`` starts in JSON mode.
 TRANSLATION_METHODS: tuple[str, ...] = ("auto", "structured", "json")
-#: Where the glossary rows sent with a chunk come from: stage 6's per-chunk
-#: ``matched_terms`` (default), the whole of ``glossary.json``, or dynamic
-#: retrieval from ``canonarc.sqlite``.
-TRANSLATION_GLOSSARY_SCOPES: tuple[str, ...] = ("chunk", "book", "canonarc")
+#: Where the glossary/memory context sent with a chunk comes from: dynamic
+#: retrieval from ``canonarc.sqlite`` (default), or ``off`` (no glossary/memory).
+TRANSLATION_GLOSSARY_SCOPES: tuple[str, ...] = ("canonarc", "off")
 
 # --------------------------------------------------------------------------- #
 # CanonArc narrative memory & continuity QA
@@ -411,7 +348,7 @@ CANONARC_DB_FILENAME = "canonarc.sqlite"
 CANONARC_BIBLE_JSON_FILENAME = "bible.json"
 #: Supported CanonArc tier profiles (``off`` disables CanonArc).
 CANONARC_PROFILES: tuple[str, ...] = ("off", "lexicon", "state", "full")
-DEFAULT_CANONARC_PROFILE = "off"
+DEFAULT_CANONARC_PROFILE = "full"
 DEFAULT_CANONARC_TIMELINE = "main"
 
 #: Post-translation continuity audit reports written to the book folder.

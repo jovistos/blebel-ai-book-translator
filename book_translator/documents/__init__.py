@@ -31,7 +31,6 @@ from .chunks import (
     ChunkInput,
     chunk_chapter_names,
     chunk_files,
-    chunk_glossary_filename,
     discover_chunk_inputs,
     resolve_chunks_dir,
     resolve_glossary_path,
@@ -47,7 +46,6 @@ from .layout import (
 )
 from .manifest import (
     load_assembly_manifest,
-    load_chunk_glossary_manifest,
     load_chunk_manifest,
     load_convert_manifest,
     load_glossary_manifest,
@@ -89,7 +87,6 @@ __all__ = [
     "chapters_dir",
     "chunk_chapter_names",
     "chunk_files",
-    "chunk_glossary_filename",
     "clear_line_cache",
     "count_space_before_punct",
     "describes_split_number",
@@ -109,7 +106,6 @@ __all__ = [
     "is_word_continuation",
     "jdump",
     "load_assembly_manifest",
-    "load_chunk_glossary_manifest",
     "load_chunk_manifest",
     "load_convert_manifest",
     "load_glossary_manifest",

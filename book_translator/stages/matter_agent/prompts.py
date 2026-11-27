@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from book_translator.stages.glossary.prompts import language_name
+from book_translator.core.languages import language_name
 from book_translator.stages.matter.inspect import MatterBook, MatterSection
 
 BOOK_SYSTEM_PROMPT = """You are the localization editor for the front and back matter of a translated book.

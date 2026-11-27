@@ -19,6 +19,7 @@ classifiers = [
     "Topic :: Text Processing :: Linguistic",
 ]
 dependencies = [
+    "canonarc>=0.1.0",
     "langgraph>=0.2",
     "langchain-core>=0.3",
     "langchain-openai>=0.2",
@@ -33,7 +34,7 @@ convert = [
     "docling>=2.7",
 ]
 
-# Stage 3 and the NER half of stage 6. classla pins torch<=2.6 on Python < 3.14;
+# Stage 4 NER sentence reduction. classla pins torch<=2.6 on Python < 3.14;
 # the README documents the --no-deps install for an existing torch.
 dictionary = [
     "classla>=2.2",
@@ -41,21 +42,15 @@ dictionary = [
     "lingua-language-detector>=1.3",
 ]
 
-# Stage 5 and the fuzzy half of stage 6. All three imports are lazy.
+# Stage 5 chunking. Both imports are lazy.
 chunk = [
     "chonkie>=1.7",
     "tiktoken>=0.7",
-    "rapidfuzz>=3.0",
 ]
 
 # Stage 11: Markdown -> XHTML for the EPUB package. Imported lazily.
 epub = [
     "markdown-it-py>=3.0",
-]
-
-# Narrative memory, Series Bible, and continuity QA (canonarc). Imported lazily.
-canonarc = [
-    "canonarc>=0.1.0",
 ]
 
 # Development and CI. `dev` deliberately includes the chunk/epub runtime
@@ -65,10 +60,8 @@ dev = [
     "ruff==0.17.0",
     "mypy==2.4.0",
     "build>=1.2",
-    "canonarc>=0.1.0",
     "chonkie>=1.7",
     "tiktoken>=0.7",
-    "rapidfuzz>=3.0",
     "markdown-it-py>=3.0",
     "pillow>=10.0",
 ]

@@ -21,7 +21,6 @@ from typing import Any
 from ..core.artifacts import read_manifest
 from ..core.constants import (
     ASSEMBLY_MANIFEST_FILENAME,
-    CHUNK_GLOSSARY_MANIFEST_FILENAME,
     CHUNK_MANIFEST_FILENAME,
     CONVERT_MANIFEST_FILENAME,
     GLOSSARY_MANIFEST_FILENAME,
@@ -76,11 +75,6 @@ def load_chunk_manifest(chunks_path: str | Path) -> dict[str, Any]:
     return read_manifest(chunks_path, CHUNK_MANIFEST_FILENAME)
 
 
-def load_chunk_glossary_manifest(chunks_path: str | Path) -> dict[str, Any]:
-    """Read ``_chunk_glossary_manifest.json`` from a folder (or a file)."""
-    return read_manifest(chunks_path, CHUNK_GLOSSARY_MANIFEST_FILENAME)
-
-
 def load_matter_manifest(matter_path: str | Path) -> dict[str, Any]:
     """Read ``_matter_manifest.json`` from the matter stage folder."""
     return read_manifest(matter_path, MATTER_MANIFEST_FILENAME)
@@ -103,7 +97,6 @@ def load_postprocess_manifest(output_dir: str | Path) -> dict[str, Any]:
 
 __all__ = [
     "load_assembly_manifest",
-    "load_chunk_glossary_manifest",
     "load_chunk_manifest",
     "load_convert_manifest",
     "load_glossary_manifest",

@@ -179,7 +179,6 @@ if TYPE_CHECKING:  # pragma: no cover - typing surface only
     from .stages.agent import SplitterResult, SplitterState, build_graph, run_split
     from .stages.assembly import AssemblyResult, run_assembly
     from .stages.binding import BindResult, run_bind
-    from .stages.chunk_glossary import ChunkGlossaryResult, run_chunk_glossary
     from .stages.chunking import ChunkingResult, run_chunking
     from .stages.conversion import ConversionResult, run_conversion
     from .stages.dictionary import DictionaryResult, run_dictionary
@@ -212,7 +211,6 @@ if TYPE_CHECKING:  # pragma: no cover - typing surface only
 __all__ = [
     "AssemblyResult",
     "BindResult",
-    "ChunkGlossaryResult",
     "ChunkingResult",
     "ConversionResult",
     "DictionaryResult",
@@ -238,7 +236,6 @@ __all__ = [
     "run_assembly",
     "audit_openings",
     "run_bind",
-    "run_chunk_glossary",
     "run_chunking",
     "run_conversion",
     "run_postprocess",
@@ -268,7 +265,6 @@ _LAZY_GROUPS: dict[str, tuple[str, ...]] = {
     ),
     "book_translator.stages.assembly": ("AssemblyResult", "run_assembly"),
     "book_translator.stages.binding": ("BindResult", "run_bind"),
-    "book_translator.stages.chunk_glossary": ("ChunkGlossaryResult", "run_chunk_glossary"),
     "book_translator.stages.chunking": ("ChunkingResult", "run_chunking"),
     "book_translator.stages.conversion": ("ConversionResult", "run_conversion"),
     "book_translator.stages.dictionary": ("DictionaryResult", "run_dictionary"),
