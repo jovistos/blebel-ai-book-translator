@@ -31,7 +31,7 @@ book-translator-pipeline [BOOK] [OPTIONS]
 | `--json` | Emit execution report as a single structured JSON object on stdout (no progress narration). |
 | `--quiet` | Suppress stage banner narration and print only warnings and errors. |
 | `--llm <stage>.<field>=<val>` | Override any model parameter for a specific stage (e.g. `--llm split.model=gpt-4o`, `--llm canonarc.provider=lmstudio`). |
-| `--canonarc-profile <mode>` | Enable [CanonArc](https://github.com/jovistos/canonarc) narrative memory & QA (`off`, `lexicon`, `state`, `full`). Automatically skips Stage 6 when enabled. |
+| `--canonarc-profile <mode>` | [CanonArc](https://github.com/jovistos/canonarc) narrative memory & QA profile (`full` default, `state`, `lexicon`, or `off` to disable glossary/memory). |
 | `--canonarc-db <path>` | Custom path to `canonarc.sqlite` (default: `<book>/canonarc.sqlite`). |
 | `--canonarc-timeline <name>` | CanonArc timeline/branch to translate on (default: `main`; forks zero-copy branches for A/B testing). |
 | `--series-bible <path>` | Seed Step 0 from an earlier book's exported `bible.json` or `glossary.csv` for multi-book continuity. |
@@ -102,11 +102,10 @@ Each stage can be executed independently using `book-translator <command> [OPTIO
 | **`scan`** | 3 (Pre) | Run pre-flight damage scan across chapters (page numbers, split headings). |
 | **`preprocess`**| 3 | Clean conversion damage and normalize headers in `03-preprocessed/`. |
 | **`dictionary`**| 4 | Reduce chapters to entity-bearing sentences (`04-reduced/` and `04-reduced-unique/`). |
-| **`glossary`** | 4 | Build the canonical book dictionary in `04-glossary/` using structured LLM calls. |
+| **`glossary`** | 4 | Bootstrap the CanonArc Series Bible (`canonarc.sqlite`, `bible.json`, `glossary.csv`, `glossary.json`, `glossary.md`) in `04-glossary/`. |
 | **`chunk`** | 5 | Cut chapters into reversible, paragraph-preserving chunks in `05-chunks/`. |
-| **`chunk-glossary`** | 6 | Tag chunks with NER and fuzzy-match terms against the glossary in `06-chunk-glossary/`. |
 | **`matter`** | 7 | Localize front/back matter (web-search title, BleBel credit) and recreate matter images multimodally (requires multimodal model) in `07-matter/` and `08-translations/`. |
-| **`translate`** | 8 | Translate body chunks using their specific glossary or CanonArc (`--glossary-scope canonarc` / `--canonarc-profile`) in `08-translations/`. |
+| **`translate`** | 8 | Translate body chunks with CanonArc narrative memory & pre-commit QA (`--canonarc-profile full|state|lexicon|off`) in `08-translations/`. |
 | **`audit`** | QA | Run deterministic CanonArc continuity & localization QA over `05-chunks/` and `08-translations/`, exporting `09-audit-report.{json,txt,csv}`. |
 | **`concatenate`**| 9 | Reassemble translated chunks back into whole chapters in `09-translated-chapters/`. |
 | **`postprocess`**| 10 | Harmonize translated chapter titles and table of contents in `10-postprocessed-chapters/`. |

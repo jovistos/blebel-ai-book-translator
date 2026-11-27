@@ -66,7 +66,7 @@ model = "deepseek-flash"
 [llm.dictionary]
 model = "deepseek-flash"
 
-# Optional CanonArc Series Bible & per-chunk state extractor (https://github.com/jovistos/canonarc):
+# CanonArc Series Bible & per-chunk state extractor (https://github.com/jovistos/canonarc):
 [llm.canonarc]
 model = "deepseek-flash"
 

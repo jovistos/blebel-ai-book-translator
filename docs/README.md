@@ -56,11 +56,10 @@ docs/
 | **1** | **Convert** | `docling` (text-only, OCR off) | *What does the EPUB/PDF/TXT say as Markdown, and where are its pictures?* | `01-markdown/` + `images/` |
 | **2** | **Split** | LangGraph Agent + Verbatim Slicer | *Where does each chapter start? (Never reads prose)* | `02-chapters/` |
 | **3** | **Preprocess** | LangGraph Agent + Provenance Validator | *What in each chapter is conversion damage or page numbers?* | `03-preprocessed/` |
-| **4** | **Dictionary & Glossary** | CLASSLA/Stanza NER + Structured LLM / [CanonArc](https://github.com/jovistos/canonarc) | *Which proper nouns need consistent translation and how must they be rendered?* | `04-reduced/`, `04-reduced-unique/` & `04-glossary/` |
+| **4** | **Dictionary & Series Bible** | CLASSLA/Stanza NER + [CanonArc](https://github.com/jovistos/canonarc) | *Which proper nouns need consistent translation and how must they be rendered?* | `04-reduced/`, `04-reduced-unique/`, `04-glossary/` & `canonarc.sqlite` |
 | **5** | **Chunk** | `chonkie` Recursive Chunker | *Where can chapters be cut reversibly without splitting paragraphs?* | `05-chunks/` |
-| **6** | **Chunk Glossary** | NER Tagger + `rapidfuzz` *(skipped with [CanonArc](https://github.com/jovistos/canonarc))* | *Which locked glossary terms does this chunk actually mention?* | `06-chunk-glossary/` |
 | **7** | **Matter** | LangGraph Agent + Multimodal Model | *How is front/back matter localized, credited to BleBel, pruned, and its images/covers recreated? (Requires multimodal model)* | `07-matter/` + `08-translations/` |
-| **8** | **Translate** | Structured LLM (DeepSeek / LM Studio) + optional [CanonArc](https://github.com/jovistos/canonarc) | *What does this chunk say in the target language using those terms and narrative memory?* | `08-translations/` + prompts |
+| **8** | **Translate** | Structured LLM (DeepSeek / LM Studio) + [CanonArc](https://github.com/jovistos/canonarc) | *What does this chunk say in the target language using CanonArc narrative memory & pre-commit QA?* | `08-translations/` + prompts |
 | **9** | **Assemble** | Deterministic Reassembler | *What does each whole chapter say once all its chunks are translated?* | `09-translated-chapters/` |
 | **10**| **Postprocess** | LangGraph Agent + Openings Audit | *Are translated chapter titles, headings, and TOC aligned and clean?* | `10-postprocessed-chapters/` |
 | **11**| **Bind** | Deterministic Concatenator | *What does the whole translated book look like as one Markdown file?* | `11-translated-book.md` |
