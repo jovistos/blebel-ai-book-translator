@@ -23,11 +23,11 @@ from book_translator.core.constants import (
     GLOSSARY_MARKDOWN_FILENAME,
 )
 from book_translator.core.errors import ConfigError
+from book_translator.core.languages import language_name
 from book_translator.core.run import RunContext
 from book_translator.documents.io import load_lines
 
 from .artifacts import _timing, write_glossary_manifest
-from .prompts import language_name
 from .records import ChapterGlossary, ChapterPlan, GlossaryResult
 
 
