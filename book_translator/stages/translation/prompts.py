@@ -32,7 +32,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from book_translator.stages.glossary.prompts import language_name
+from book_translator.core.languages import language_name
 
 #: Block headers. Kept as constants so the tests, the per-chunk debug file and
 #: the prompt renderer cannot drift apart.

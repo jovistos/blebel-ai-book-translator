@@ -8,7 +8,6 @@ from typing import Any
 
 from book_translator.core.errors import ConfigError, TranslationError
 from book_translator.core.llm import TokenUsage
-from book_translator.documents.chunks import chunk_glossary_filename
 from book_translator.documents.images import (
     IMAGE_TOKEN_RE,
     protect_images,
@@ -36,7 +35,6 @@ from .support import (
     _update_debug_answer,
     _write_prompt_files,
     _write_translation_file,
-    load_chunk_glossary_rows,
     prepare_chunk_title_drop,
 )
 
@@ -117,18 +115,8 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
                 active_chapter = chunk.chapter_filename
                 chapter_start_step = step_num
 
-            if plan.scope == "chunk":
-                rows = load_chunk_glossary_rows(
-                    plan.resolved_chunk_glossary / chunk_glossary_filename(chunk.filename)
-                )
-                glossary_missing = rows is None
-                terms = rows or []
-            elif plan.scope == "canonarc":
-                terms = []
-                glossary_missing = False
-            else:
-                terms = list(plan.book_rows)
-                glossary_missing = False
+            terms: list[GlossaryRow] = []
+            glossary_missing = False
 
             # Pictures are not continuity context: drop them so the model cannot
             # copy an image from the previous chunk into this one.
@@ -195,11 +183,6 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
             protected_text, image_map = protect_images(text_to_translate)
             prose_text = IMAGE_TOKEN_RE.sub("", protected_text)
             records.append(record)
-            if glossary_missing:
-                record.log.append(
-                    f"glossary: no file for this chunk in {plan.resolved_chunk_glossary}; "
-                    "translating without it"
-                )
 
             if is_reused:
                 record.reused = True
@@ -331,7 +314,6 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
                             source_language=plan.source_language,
                             target_language=plan.target_language,
                             scope=plan.scope,
-                            chunk_glossary_path=str(plan.resolved_chunk_glossary),
                             glossary_path=str(plan.resolved_glossary),
                             provider=str(getattr(plan.settings, "provider", "") or ""),
                             model=str(getattr(plan.settings, "model", "") or ""),
@@ -473,7 +455,6 @@ def translate_chunks(plan: TranslationPlan) -> LoopOutcome:
                         source_language=plan.source_language,
                         target_language=plan.target_language,
                         scope=plan.scope,
-                        chunk_glossary_path=str(plan.resolved_chunk_glossary),
                         glossary_path=str(plan.resolved_glossary),
                         provider=str(getattr(plan.settings, "provider", "") or ""),
                         model=str(getattr(plan.settings, "model", "") or ""),

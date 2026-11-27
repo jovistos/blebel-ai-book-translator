@@ -110,7 +110,6 @@ class TranslationResult:
 
     ok: bool
     chunks_path: str
-    chunk_glossary_path: str
     output_dir: str
     prompts_dir: str
     source_language: str = DEFAULT_SOURCE_LANGUAGE
@@ -120,7 +119,7 @@ class TranslationResult:
     translator: str = ""
     provider: str = ""
     model: str = ""
-    glossary_scope: str = "chunk"
+    glossary_scope: str = "canonarc"
     glossary_entries: int = 0
     chunk_count: int = 0
     ok_count: int = 0
