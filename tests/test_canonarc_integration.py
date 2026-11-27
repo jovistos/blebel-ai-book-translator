@@ -118,7 +118,7 @@ def _setup_book_chunks(book_dir: Path, chunks: list[tuple[str, str, str]]) -> Pa
 # --------------------------------------------------------------------------- #
 def test_core_canonarc_helpers(tmp_path: Path) -> None:
     assert normalize_canonarc_profile("LEXICON") == "lexicon"
-    assert normalize_canonarc_profile(None) == "off"
+    assert normalize_canonarc_profile(None) == "full"
     with pytest.raises(ToolError):
         normalize_canonarc_profile("invalid_profile")
 
@@ -436,16 +436,21 @@ def test_stage_audit_detects_exonym_and_script_drift(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 # Pipeline phase selection with CanonArc
 # --------------------------------------------------------------------------- #
-def test_pipeline_options_auto_skips_stage6_when_canonarc_enabled() -> None:
+def test_pipeline_options_defaults_to_canonarc() -> None:
     parser = build_pipeline_parser()
     ns = parser.parse_args(["--with-translate", "--canonarc-profile", "lexicon"])
     selection = PhaseSelection.from_namespace(ns)
-    assert selection.chunk_glossary is False
     assert selection.translate is True
+    assert selection.glossary is True
 
     opts = PipelineOptions.from_namespace(ns)
-    assert opts.stage.canonarc_profile == "canonarc" or opts.stage.canonarc_profile == "lexicon"
+    assert opts.stage.canonarc_profile == "lexicon"
     assert opts.stage.glossary_scope == "canonarc"
+
+    ns_default = parser.parse_args(["--with-translate"])
+    opts_default = PipelineOptions.from_namespace(ns_default)
+    assert opts_default.stage.canonarc_profile == "full"
+    assert opts_default.stage.glossary_scope == "canonarc"
 
 
 def test_wizard_synthesizes_canonarc_flags(

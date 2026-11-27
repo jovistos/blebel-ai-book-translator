@@ -1,7 +1,6 @@
 [
   "AssemblyResult",
   "BindResult",
-  "ChunkGlossaryResult",
   "ChunkingResult",
   "ConversionResult",
   "DictionaryResult",
@@ -27,7 +26,6 @@
   "run_assembly",
   "audit_openings",
   "run_bind",
-  "run_chunk_glossary",
   "run_chunking",
   "run_conversion",
   "run_postprocess",

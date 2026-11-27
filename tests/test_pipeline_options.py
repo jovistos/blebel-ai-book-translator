@@ -55,25 +55,16 @@ def base_ns(**overrides) -> argparse.Namespace:
         no_save_unique=False,
         unique_only=False,
         examples=5,
-        threshold=None,
-        match_threshold=95.0,
-        scorer="ratio",
-        candidates=3,
-        min_term_chars=2,
         sentences="unique",
         sentences_in=None,
         source_language="en",
         target_language="sr",
         book_title="Book",
-        max_context_entries=0,
         include_front_matter=False,
         include_back_matter=False,
-        extraction_method="auto",
-        max_tokens=None,
-        max_chapter_chars=24000,
         matter_limit=None,
         translate_limit=None,
-        glossary_scope="chunk",
+        glossary_scope="canonarc",
         method="auto",
         context_chars=0,
         include_matter=False,
@@ -95,7 +86,6 @@ def base_ns(**overrides) -> argparse.Namespace:
         no_dictionary=False,
         no_glossary=False,
         no_chunk=False,
-        no_chunk_glossary=False,
         no_translate=False,
         no_matter=False,
         no_concat=False,
@@ -130,7 +120,6 @@ def runtime(tmp_path: Path) -> StageRuntime:
         text_label="raw chapters",
         chunk_input=paths.chapters_dir,
         chunks=paths.chunks_dir,
-        chunk_glossary=paths.chunk_glossary_dir,
         glossary=paths.glossary_dir,
         translations=paths.translations_dir,
         translated_chapters=paths.translated_chapters_dir,
@@ -157,7 +146,6 @@ def test_default_selection_for_a_markdown_book():
         "preprocess",
         "dictionary",
         "chunk",
-        "chunk_glossary",
     )
     assert "matter" in selection.switched_off(convert_needed=False)
     assert "translate" in selection.switched_off(convert_needed=False)
@@ -190,7 +178,6 @@ def test_no_chunk_drops_everything_that_needs_chunks():
     )
     selected = selection.selected(convert_needed=False)
     assert "chunk" not in selected
-    assert "chunk_glossary" not in selected
     assert "matter" not in selected
     assert "translate" not in selected
     assert "concatenate" not in selected
@@ -207,9 +194,9 @@ def test_no_preprocess_and_no_dictionary_drop_their_phases():
 
 def test_start_and_stop_narrow_the_window():
     selection = PhaseSelection.from_namespace(
-        base_ns(start_at="chunk_glossary", stop_after="chunk_glossary")
+        base_ns(start_at="chunk", stop_after="chunk")
     )
-    assert selection.selected(convert_needed=False) == ("chunk_glossary",)
+    assert selection.selected(convert_needed=False) == ("chunk",)
 
 
 def test_start_at_matter_selects_only_matter():
@@ -341,15 +328,6 @@ def test_chunk_call_uses_the_chunk_input(options, runtime):
     assert call.kwargs["limit"] is None
 
 
-def test_chunk_glossary_call_carries_glossary_and_window(options, runtime):
-    call = options.stage.call("chunk_glossary", runtime)
-    assert call.positional == (runtime.sources.chunks, runtime.paths.chunk_glossary_dir)
-    assert call.kwargs["glossary_path"] == str(runtime.sources.glossary)
-    assert call.kwargs["threshold"] == 95.0
-    assert call.kwargs["scorer"] == "ratio"
-    assert call.kwargs["chapter_files"] is None
-
-
 def test_matter_call_passes_three_positional_paths(options, runtime):
     call = options.stage.call("matter", runtime)
     assert call.positional == (
@@ -369,7 +347,7 @@ def test_translate_call_uses_the_pipeline_window(options, runtime):
     call = options.stage.call("translate", runtime)
     assert call.kwargs["limit"] == 3
     assert call.kwargs["chapter_files"] is None
-    assert call.kwargs["glossary_scope"] == "chunk"
+    assert call.kwargs["glossary_scope"] == "canonarc"
     assert call.kwargs["resume"] is False
 
 
@@ -422,10 +400,9 @@ def test_epub_aliases_are_normalized_from_the_stage_flags(runtime):
     assert call.kwargs["cover"] == "cover.jpg"
 
 
-def test_threshold_and_method_aliases(runtime):
-    ns = base_ns(threshold=80.0, method="json")
+def test_method_alias(runtime):
+    ns = base_ns(method="json")
     options = PipelineOptions.from_namespace(ns)
-    assert options.stage.call("chunk_glossary", runtime).kwargs["threshold"] == 80.0
     assert options.stage.call("translate", runtime).kwargs["method"] == "json"
 
 
@@ -437,7 +414,6 @@ def test_every_phase_builds_a_call(options, runtime):
         "glossary",
         "preprocess",
         "chunk",
-        "chunk_glossary",
         "matter",
         "translate",
         "concatenate",
@@ -449,7 +425,7 @@ def test_every_phase_builds_a_call(options, runtime):
         assert call.stage == stage
         assert callable(call.runner)
         assert isinstance(call.kwargs, dict)
-    assert len(PHASES) == 14
+    assert len(PHASES) == 13
 
 
 def test_stage_mode_translation_limit_uses_limit_not_translate_limit(runtime):
@@ -459,12 +435,13 @@ def test_stage_mode_translation_limit_uses_limit_not_translate_limit(runtime):
     assert stage.translation_limit() == 2
     assert options.stage.translation_limit() == 9
 
+
 def test_pipeline_translate_flags_are_normalized(runtime):
     ns = base_ns(
         translate_method="json",
         translate_max_tokens=123,
         translate_context_chars=45,
-        translate_glossary_scope="book",
+        translate_glossary_scope="off",
         translate_attempts=2,
     )
     options = PipelineOptions.from_namespace(ns)
@@ -472,7 +449,7 @@ def test_pipeline_translate_flags_are_normalized(runtime):
     assert call.kwargs["method"] == "json"
     assert call.kwargs["max_tokens"] == 123
     assert call.kwargs["context_chars"] == 45
-    assert call.kwargs["glossary_scope"] == "book"
+    assert call.kwargs["glossary_scope"] == "off"
     assert call.kwargs["max_attempts"] == 2
 
 

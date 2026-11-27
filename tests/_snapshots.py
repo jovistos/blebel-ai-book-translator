@@ -58,9 +58,7 @@ def _is_timing_key(key: str) -> bool:
     """True for a measured duration or a rate derived from one."""
     lowered = key.lower()
     return (
-        "seconds" in lowered
-        or "milliseconds" in lowered
-        or lowered.endswith("_per_second")
+        "seconds" in lowered or "milliseconds" in lowered or lowered.endswith(("_ms", "_per_second"))
     )
 
 
@@ -130,6 +128,9 @@ def artifact_tree(book_output: Path, *, work_root: Path) -> dict[str, Any]:
         if not path.is_file():
             continue
         relative = path.relative_to(book_output).as_posix()
+        # Skip binary SQLite state and transient LLM caches (exported JSON/CSV/MD are hashed).
+        if ".canonarc_cache/" in relative or path.suffix.startswith(".sqlite"):
+            continue
         files[relative] = hashlib.sha256(canonical_bytes(path, work_root)).hexdigest()
     digest = hashlib.sha256()
     for relative in sorted(files):

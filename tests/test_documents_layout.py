@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 from book_translator.core.constants import (
-    CHUNK_GLOSSARY_DIRNAME,
     CHUNKS_DIRNAME,
     GLOSSARY_DIRNAME,
     PREPROCESSED_DIRNAME,
@@ -16,7 +15,6 @@ from book_translator.core.constants import (
 from book_translator.core.errors import ToolError
 from book_translator.documents.chunks import (
     chunk_files,
-    chunk_glossary_filename,
     discover_chunk_inputs,
     resolve_chunks_dir,
     resolve_glossary_path,
@@ -30,7 +28,6 @@ from book_translator.documents.layout import (
     stage_of,
 )
 from book_translator.documents.manifest import (
-    load_chunk_glossary_manifest,
     load_chunk_manifest,
     load_split_manifest,
 )
@@ -39,7 +36,6 @@ from book_translator.documents.manifest import (
 def test_the_registry_names_every_stage_folder_once():
     assert STAGE_DIRS["chunks"] == CHUNKS_DIRNAME
     assert STAGE_DIRS["translations"] == TRANSLATIONS_DIRNAME
-    assert STAGE_DIRS["chunk_glossary"] == CHUNK_GLOSSARY_DIRNAME
     assert len(set(STAGE_DIRS.values())) == len(STAGE_DIRS)
     assert PREPROCESSED_DIRNAME in STAGE_DIRNAMES
 
@@ -112,11 +108,6 @@ def test_discover_chunk_inputs_reads_the_manifest_and_the_exact_text(tmp_path: P
     assert inputs[0].sha256
 
 
-def test_chunk_glossary_filename_keeps_the_chunk_name():
-    assert chunk_glossary_filename("00001-a-0000.md") == "00001-a-0000.md.json"
-    assert chunk_glossary_filename("") == "chunk.md.json"
-
-
 def test_resolve_glossary_path_from_a_file_folder_or_nothing(tmp_path: Path):
     book = tmp_path / "book"
     chunks = book / CHUNKS_DIRNAME
@@ -135,7 +126,6 @@ def test_resolve_glossary_path_from_a_file_folder_or_nothing(tmp_path: Path):
 def test_manifest_readers_are_one_contract(tmp_path: Path):
     assert load_split_manifest(tmp_path) == {}
     assert load_chunk_manifest(tmp_path) == {}
-    assert load_chunk_glossary_manifest(tmp_path) == {}
 
     (tmp_path / "_preprocess_manifest.json").write_text(
         json.dumps({"files": [{"filename": "01-a.md"}]}), encoding="utf-8"

@@ -58,7 +58,8 @@ def test_the_defaults_are_english_to_serbian_and_no_limit():
     assert args.source_language == "en"
     assert args.target_language == "sr"
     assert args.limit is None
-    assert args.glossary_scope == "chunk"
+    assert args.glossary_scope == "canonarc"
+    assert args.canonarc_profile == "full"
     assert args.max_attempts == DEFAULT_TRANSLATION_ATTEMPTS == 3
     assert args.max_tokens == DEFAULT_TRANSLATION_MAX_TOKENS
     assert args.resume is False
@@ -111,6 +112,8 @@ def test_the_lmstudio_choice_reaches_the_translation_resolver(
             "translate",
             "--out",
             str(chapters),
+            "--canonarc-profile",
+            "off",
             "--limit",
             "1",
             "--translator",
@@ -134,16 +137,6 @@ def test_an_empty_chunks_folder_is_a_setup_error(tmp_path: Path, capsys):
     assert "run `chunk` first" in capsys.readouterr().err
 
 
-def test_a_missing_chunk_glossary_is_a_setup_error(tmp_path: Path, offline, capsys):
-    _book, chapters, _chunks, chunk_glossary = _project(tmp_path)
-    for path in chunk_glossary.iterdir():
-        path.unlink()
-    chunk_glossary.rmdir()
-    code = cli.main(["translate", "--out", str(chapters), "--quiet"])
-    assert code == 2
-    assert "run `chunk-glossary` first" in capsys.readouterr().err
-
-
 # --------------------------------------------------------------------------- #
 # the run
 # --------------------------------------------------------------------------- #
@@ -152,15 +145,15 @@ def test_the_run_writes_translations_prompts_and_narrates_tokens(
 ):
     book, chapters, chunks, _chunk_glossary = _project(tmp_path)
 
-    code = cli.main(["translate", "--out", str(chapters), "--limit", "2"])
+    code = cli.main(
+        ["translate", "--out", str(chapters), "--canonarc-profile", "off", "--limit", "2"]
+    )
     printed = capsys.readouterr().out
 
     assert code == 0
     assert "language=en -> sr" in printed
-    assert "chunk-glossary=" in printed
     assert "[  1/2] ok" in printed and "[  2/2] ok" in printed
     assert "tokens used     :" in printed
-    assert "scope=chunk" in printed
     assert "output dir      :" in printed
     assert "prompts         :" in printed
     translations = book / "08-translations"
@@ -175,7 +168,9 @@ def test_the_run_writes_translations_prompts_and_narrates_tokens(
 
 def test_the_limit_reaches_the_run(tmp_path: Path, offline, capsys):
     _book, chapters, chunks, _chunk_glossary = _project(tmp_path)
-    code = cli.main(["translate", "--out", str(chapters), "--limit", "1", "--quiet"])
+    code = cli.main(
+        ["translate", "--out", str(chapters), "--canonarc-profile", "off", "--limit", "1", "--quiet"]
+    )
     assert code == 0
     assert len(offline.calls) == 1
     assert _files(_book / "08-translations") == _files(chunks)[:1]
@@ -184,7 +179,18 @@ def test_the_limit_reaches_the_run(tmp_path: Path, offline, capsys):
 def test_the_target_language_reaches_the_prompt(tmp_path: Path, offline, capsys):
     _book, chapters, _chunks, _chunk_glossary = _project(tmp_path)
     code = cli.main(
-        ["translate", "--out", str(chapters), "--target-language", "hr", "--limit", "1", "-q"]
+        [
+            "translate",
+            "--out",
+            str(chapters),
+            "--canonarc-profile",
+            "off",
+            "--target-language",
+            "hr",
+            "--limit",
+            "1",
+            "-q",
+        ]
     )
     assert code == 0
     assert "from English into Croatian" in offline.calls[0]["system"]
@@ -199,6 +205,8 @@ def test_explicit_output_folders_are_used(tmp_path: Path, offline):
             "translate",
             "--out",
             str(chapters),
+            "--canonarc-profile",
+            "off",
             "--limit",
             "1",
             "--translations-out",
@@ -217,7 +225,17 @@ def test_explicit_output_folders_are_used(tmp_path: Path, offline):
 def test_no_prompts_writes_only_the_translations(tmp_path: Path, offline):
     book, chapters, _chunks, _chunk_glossary = _project(tmp_path)
     code = cli.main(
-        ["translate", "--out", str(chapters), "--limit", "1", "--no-prompts", "-q"]
+        [
+            "translate",
+            "--out",
+            str(chapters),
+            "--canonarc-profile",
+            "off",
+            "--limit",
+            "1",
+            "--no-prompts",
+            "-q",
+        ]
     )
     assert code == 0
     assert _files(book / "08-translations")
@@ -227,37 +245,44 @@ def test_no_prompts_writes_only_the_translations(tmp_path: Path, offline):
 def test_no_manifest_writes_no_bookkeeping(tmp_path: Path, offline):
     book, chapters, _chunks, _chunk_glossary = _project(tmp_path)
     code = cli.main(
-        ["translate", "--out", str(chapters), "--limit", "1", "--no-manifest", "-q"]
+        [
+            "translate",
+            "--out",
+            str(chapters),
+            "--canonarc-profile",
+            "off",
+            "--limit",
+            "1",
+            "--no-manifest",
+            "-q",
+        ]
     )
     assert code == 0
     assert not (book / "08-translations" / "_translation_manifest.json").exists()
 
 
-def test_the_glossary_scope_book_sends_the_whole_dictionary(tmp_path: Path, offline):
-    _book, chapters, _chunks, _chunk_glossary = _project(tmp_path)
+def test_resume_does_not_call_the_model_for_finished_chunks(tmp_path: Path, offline):
+    book, chapters, _chunks, _chunk_glossary = _project(tmp_path)
+    assert (
+        cli.main(
+            ["translate", "--out", str(chapters), "--canonarc-profile", "off", "--limit", "2", "-q"]
+        )
+        == 0
+    )
+    assert len(offline.calls) == 2
+
     code = cli.main(
         [
             "translate",
             "--out",
             str(chapters),
-            "--glossary-scope",
-            "book",
+            "--canonarc-profile",
+            "off",
             "--limit",
-            "1",
+            "2",
+            "--resume",
             "-q",
         ]
-    )
-    assert code == 0
-    assert "Mithril → Mitril" in offline.calls[0]["user"]
-
-
-def test_resume_does_not_call_the_model_for_finished_chunks(tmp_path: Path, offline):
-    book, chapters, _chunks, _chunk_glossary = _project(tmp_path)
-    assert cli.main(["translate", "--out", str(chapters), "--limit", "2", "-q"]) == 0
-    assert len(offline.calls) == 2
-
-    code = cli.main(
-        ["translate", "--out", str(chapters), "--limit", "2", "--resume", "-q"]
     )
     assert code == 0
     assert len(offline.calls) == 2  # nothing new was asked
@@ -281,7 +306,7 @@ def test_a_failing_chunk_exits_one_and_lists_it(tmp_path: Path, monkeypatch, cap
     )
     monkeypatch.setattr(translation_runner, "make_translator", lambda *a, **k: offline)
 
-    code = cli.main(["translate", "--out", str(chapters), "-q"])
+    code = cli.main(["translate", "--out", str(chapters), "--canonarc-profile", "off", "-q"])
     captured = capsys.readouterr()
 
     assert code == 1
@@ -292,7 +317,17 @@ def test_a_failing_chunk_exits_one_and_lists_it(tmp_path: Path, monkeypatch, cap
 def test_dry_run_writes_nothing(tmp_path: Path, offline):
     book, chapters, _chunks, _chunk_glossary = _project(tmp_path)
     code = cli.main(
-        ["translate", "--out", str(chapters), "--limit", "1", "--dry-run", "-q"]
+        [
+            "translate",
+            "--out",
+            str(chapters),
+            "--canonarc-profile",
+            "off",
+            "--limit",
+            "1",
+            "--dry-run",
+            "-q",
+        ]
     )
     assert code == 0
     assert len(offline.calls) == 0  # a dry run never asks the translator
@@ -302,7 +337,19 @@ def test_dry_run_writes_nothing(tmp_path: Path, offline):
 
 def test_the_json_flag_returns_the_counts_and_tokens(tmp_path: Path, offline, capsys):
     _book, chapters, _chunks, _chunk_glossary = _project(tmp_path)
-    code = cli.main(["translate", "--out", str(chapters), "--limit", "1", "--json", "-q"])
+    code = cli.main(
+        [
+            "translate",
+            "--out",
+            str(chapters),
+            "--canonarc-profile",
+            "off",
+            "--limit",
+            "1",
+            "--json",
+            "-q",
+        ]
+    )
     out = capsys.readouterr().out
     assert code == 0
     payload = json.loads(out)
@@ -314,7 +361,9 @@ def test_the_json_flag_returns_the_counts_and_tokens(tmp_path: Path, offline, ca
 
 def test_quiet_prints_no_progress_lines(tmp_path: Path, offline, capsys):
     _book, chapters, _chunks, _chunk_glossary = _project(tmp_path)
-    code = cli.main(["translate", "--out", str(chapters), "--limit", "2", "-q"])
+    code = cli.main(
+        ["translate", "--out", str(chapters), "--canonarc-profile", "off", "--limit", "2", "-q"]
+    )
     out = capsys.readouterr().out
     assert code == 0
     assert "[  1/2]" not in out
@@ -331,6 +380,8 @@ def test_chunks_in_accepts_the_chunk_manifest(tmp_path: Path, offline):
             "translate",
             "--out",
             str(chapters),
+            "--canonarc-profile",
+            "off",
             "--chunks-in",
             str(chunks / "_chunk_manifest.json"),
             "--limit",
@@ -348,7 +399,16 @@ def test_first_chapters_translates_only_the_chunks_of_that_window(
     book, chapters, chunks, _chunk_glossary = _project(tmp_path)
 
     code = cli.main(
-        ["translate", "--out", str(chapters), "--first-chapters", "2", "--quiet"]
+        [
+            "translate",
+            "--out",
+            str(chapters),
+            "--canonarc-profile",
+            "off",
+            "--first-chapters",
+            "2",
+            "--quiet",
+        ]
     )
 
     assert code == 0
@@ -369,16 +429,18 @@ def test_first_chapters_ignores_front_matter(tmp_path: Path, offline):
     (chapters / "02-two.md").write_text("Chapter two text here.\n", encoding="utf-8")
     run_chunking(str(chapters), tokenizer="word", chunk_size=5)
     chunks = book / "05-chunks"
-    chunk_glossary = book / "06-chunk-glossary"
-    chunk_glossary.mkdir()
-    for entry in chunk_files(chunks):
-        payload = {"chunk": {"filename": entry["filename"]}, "matched_terms": []}
-        (chunk_glossary / f"{entry['filename']}.json").write_text(
-            json.dumps(payload), encoding="utf-8"
-        )
 
     code = cli.main(
-        ["translate", "--out", str(chapters), "--first-chapters", "1", "--quiet"]
+        [
+            "translate",
+            "--out",
+            str(chapters),
+            "--canonarc-profile",
+            "off",
+            "--first-chapters",
+            "1",
+            "--quiet",
+        ]
     )
 
     assert code == 0

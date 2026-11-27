@@ -44,7 +44,7 @@ def test_every_real_command_accepts_json_quiet_and_output_root():
 
 def test_text_reading_commands_accept_text_in():
     choices = subparsers()
-    for name in ("dictionary", "glossary", "chunk", "chunk-glossary", "translate"):
+    for name in ("dictionary", "glossary", "chunk", "translate"):
         assert "--text-in" in option_strings(choices[name]), f"{name} has no --text-in"
 
 

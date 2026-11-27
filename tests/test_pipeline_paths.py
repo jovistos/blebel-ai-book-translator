@@ -36,7 +36,6 @@ def test_pipeline_defaults(root: Path):
     assert paths.unique_dir == book / "04-reduced-unique"
     assert paths.glossary_dir == book / "04-glossary"
     assert paths.chunks_dir == book / "05-chunks"
-    assert paths.chunk_glossary_dir == book / "06-chunk-glossary"
     assert paths.translations_dir == book / "08-translations"
     assert paths.translation_prompts_dir == book / "08-translation-prompts"
     assert paths.matter_dir == book / "07-matter"
@@ -75,7 +74,6 @@ def test_every_explicit_out_wins(root: Path):
             unique_out=root / "u",
             glossary_out=root / "g",
             chunks_out=root / "c",
-            chunk_glossary_out=root / "cg",
             translations_out=root / "t",
             translation_prompts_out=root / "tp",
             matter_out=root / "m",
@@ -93,7 +91,6 @@ def test_every_explicit_out_wins(root: Path):
     assert paths.unique_dir == root / "u"
     assert paths.glossary_dir == root / "g"
     assert paths.chunks_dir == root / "c"
-    assert paths.chunk_glossary_dir == root / "cg"
     assert paths.translations_dir == root / "t"
     assert paths.translation_prompts_dir == root / "tp"
     assert paths.matter_dir == root / "m"
@@ -112,7 +109,6 @@ def test_chunks_out_moves_the_downstream_defaults(root: Path):
         output_root=root / "out",
     )
     assert paths.chunks_dir == root / "custom-chunks"
-    assert paths.chunk_glossary_dir == root / "custom-chunks" / "06-chunk-glossary"
     assert paths.translations_dir == root / "custom-chunks" / "08-translations"
     assert paths.translated_chapters_dir == root / "custom-chunks" / "09-translated-chapters"
 
