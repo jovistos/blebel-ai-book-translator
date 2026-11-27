@@ -2,7 +2,7 @@
 
 <img src="assets/banner.jpg" alt="blebel-ai-book-translator Banner" width="100%">
 
-<br/>
+# blebel-ai-book-translator
 
 [![Python 3.11 - 3.13](assets/badges/python.svg)](https://www.python.org/downloads/)
 [![License: MIT](assets/badges/license.svg)](LICENSE)
@@ -21,10 +21,6 @@
 [Model Cost Routing](#multi-llm-configuration--cost-optimization) •
 [Documentation Portal](docs/README.md) •
 [License](#open-source-license)
-
-<br/>
-
-<img src="assets/pipeline.png" alt="BleBel Pipeline Architecture" width="100%">
 
 </div>
 
@@ -67,33 +63,7 @@ Translating an entire 80,000+ word book is one of the hardest NLP challenges in 
 
 ## Pipeline Architecture
 
-The pipeline decomposes book translation into **12 verifiable stages**:
-
-```mermaid
-flowchart TD
-    subgraph S_INGEST ["Phase 1: Ingestion & Structure"]
-        A["Source File<br/>(EPUB / PDF / TXT)"] --> S1["1. Convert (Docling)<br/><i>Markdown + Images</i>"]
-        S1 --> S2["2. Split (LangGraph Agent)<br/><i>Discovers Chapter Boundaries</i>"]
-        S2 --> S3["3. Preprocess (LangGraph Agent)<br/><i>Removes OCR Damage & Page Numbers</i>"]
-    end
-
-    subgraph S_GLOSSARY ["Phase 2: Series Bible & Chunking"]
-        S3 --> S4["4. Entity Funnel & CanonArc Series Bible (CLASSLA + CanonArc)<br/><i>Extracts Entities & Bootstraps canonarc.sqlite</i>"]
-        S3 --> S5["5. Chunking (Chonkie)<br/><i>Non-Destructive Paragraph Slicing</i>"]
-    end
-
-    subgraph S_TRANSLATE ["Phase 3: Translation & Assembly"]
-        S4 & S5 --> S7["7. Matter Agent (Web Search & Multimodal Image)<br/><i>Localizes Matter & Recreates Covers</i>"]
-        S7 --> S8["8. Translate (DeepSeek / LM Studio + CanonArc)<br/><i>Dynamic Memory, Register/Voice Tracking & Pre-Commit QA</i>"]
-        S8 --> S9["9. Assemble (Deterministic)<br/><i>Concatenates Chunks into Chapters</i>"]
-    end
-
-    subgraph S_FINALIZE ["Phase 4: Postprocessing & Packaging"]
-        S9 --> S10["10. Postprocess (LangGraph Agent)<br/><i>Aligns Heading Levels & TOC</i>"]
-        S10 --> S11["11. Bind (Markdown File)<br/><i>Full Book Markdown: 11-translated-book.md</i>"]
-        S11 --> S12["12. EPUB 3 (Builder)<br/><i>Publisher-Ready: 12-translated-book.epub</i>"]
-    end
-```
+The pipeline decomposes book translation into **11 verifiable stages** (Stage 6's legacy glossary step was folded into Stage 4's CanonArc Series Bible; numbering 1–5 and 7–12 is preserved for directory compatibility). See the full visual flowchart in [System Architecture](docs/architecture/overview.md#1-high-level-architecture-diagram).
 
 ### Stage Reference Matrix
 
@@ -154,6 +124,36 @@ ANTHROPIC_API_KEY=sk-ant-your-claude-key   # Optional: Claude Haiku 5.5 / Sonnet
 # No API keys required! Just launch LM Studio on http://127.0.0.1:1234
 ```
 
+### 3. Place Your Book & Run a First Translation
+
+Drop any `.epub`, `.pdf`, `.txt`, or `.md` file into `data/input/`, then either launch the interactive wizard or preview the first 3 chapters from the CLI:
+
+```bash
+# Option A: Guided interactive setup (recommended for your first book)
+book-translator wizard
+
+# Option B: CLI preview of the first 3 chapters
+# (Defaults: --source-language en --target-language sr; pass any ISO 639 code)
+book-translator-pipeline "MyBook.epub" \
+  --source-language en \
+  --target-language de \
+  --first-chapters 3 \
+  --with-translate \
+  --with-postprocess \
+  --cpu
+```
+
+**What you get in `data/output/<book>/`:**
+```text
+data/output/MyBook/
+├── canonarc.sqlite             # Single-file narrative memory & Series Bible DB
+├── 01-markdown/  + images/     # Extracted Markdown & original book illustrations
+├── 04-glossary/                # bible.json, glossary.csv (human-editable), glossary.md
+├── 08-translations/            # Per-chunk translations + prompt audit logs
+├── 11-translated-book.md       # Complete translated Markdown manuscript
+└── 12-translated-book.epub     # Publisher-ready EPUB 3 with TOC & illustrations
+```
+
 ---
 
 ## Interactive CLI Wizard
@@ -176,9 +176,9 @@ Available Books in data/input/:
   [2] another-book.pdf (1.8 MB)
 
 Select Workflow Preset:
-  [1] Full Pipeline (Stages 1-12: Convert ➔ Split ➔ Translate ➔ EPUB)
+  [1] Full Pipeline (Convert ➔ Split ➔ Series Bible ➔ Translate ➔ EPUB)
   [2] Preview / Test Run (Translate only first N chapters to verify quality)
-  [3] Preparation & Glossary Only (Stages 1-6: Zero LLM translation cost)
+  [3] Preparation & Series Bible Only (Stages 1-5: Zero translation cost)
   [4] Translate & Assemble Existing Chunks (Resume existing prepared chunks)
   [5] Convert Only (Stage 1: Extract Markdown & illustrations)
   [6] Custom Window (--start-at, --stop-after)
@@ -188,10 +188,10 @@ Select Workflow Preset:
 
 ## Command-Line Usage
 
-Prefer running via CLI commands or headless scripts? The pipeline offers full granular control:
+Prefer running via CLI commands or headless scripts? The pipeline offers full granular control (put input files in `data/input/`, and override `--source-language` / `--target-language` as needed — defaults are `en` → `sr`):
 
-### 1. Zero-Cost Structure & Glossary Preparation
-Run stages 1 through 6 to convert the book, clean chapter headers, extract characters into the glossary, and chunk the text without spending any translation tokens:
+### 1. Zero-Cost Structure & Series Bible Preparation
+Run stages 1 through 5 to convert the book, split and clean chapters, build the CanonArc Series Bible, and chunk the text without spending any translation tokens:
 
 ```bash
 book-translator-pipeline "MyBook.epub" --cpu
@@ -240,25 +240,38 @@ book-translator-pipeline "MyBook.epub" --dry-run
 
 ## Narrative Memory & Continuity QA (`canonarc`)
 
-BleBel uses [**CanonArc**](https://github.com/jovistos/canonarc) (`https://github.com/jovistos/canonarc`) as its default narrative memory, Series Bible, and continuity QA engine (installed automatically as a core dependency). It stores a book's narrative state in a single `data/output/<book>/canonarc.sqlite` file and is configurable from both the CLI and the **Interactive Wizard** (`book-translator wizard`):
+BleBel uses [**CanonArc**](https://github.com/jovistos/canonarc) as its default narrative memory, Series Bible, and continuity QA engine (installed automatically as a core dependency). All narrative state lives in a single portable SQLite file (`data/output/<book>/canonarc.sqlite`) and is configurable from both the CLI and the **Interactive Wizard** (`book-translator wizard`).
 
-| `--canonarc-profile` | Active Tiers | What Changes | Best For |
+### How CanonArc Works Across the Pipeline
+
+1. **Series Bible Bootstrap (Stage 4):** From the entity-bearing sentences extracted by NER, CanonArc builds a locked Step 0 Series Bible of characters, locations, organizations, artifacts, and domain terms—complete with target-language translations, gender/declension notes, aliases, and inflections. It exports human-editable `04-glossary/bible.json`, `glossary.csv` (Excel-ready), and `glossary.md`.
+2. **Human-in-the-Loop Sync & Multi-Book Inheritance:** Edit `glossary.csv` or `bible.json` anytime before translation—BleBel automatically syncs your edits into `canonarc.sqlite`. For sequels, pass `--series-bible data/output/Book1/04-glossary/bible.json` to inherit Book 1's locked cast and terminology.
+3. **Dynamic Per-Chunk Context & State Tracking (Stage 8):** Instead of dumping the whole glossary into every prompt, CanonArc retrieves only the entities, aliases, and inflections relevant to the current chunk. In `state` and `full` profiles, it also tracks character moods, newly introduced epithets, directed formal/informal address registers (e.g. `Vi`/`ti` T–V distinctions between specific speaker pairs), dialogue **Voice Bank** anchors, and chapter-level **Episodic Memory** summaries so plot beats and flashbacks stay consistent.
+4. **Pre-Commit QA & Auto-Repair (Stage 8):** Before committing a translated chunk, CanonArc runs deterministic checks (`ExonymLeak`, `TargetTermCompliance`, `ScriptConsistency` to catch mixed Latin/Cyrillic alphabets, `PlaceholderPreservation`, `UntranslatedSource`, and `OmissionGuard`). If any check fails, BleBel sends exact repair instructions back to the translator and re-audits automatically (disable with `--no-canonarc-audit`).
+5. **Timeline Branching & Standalone Audit:** Use `--canonarc-timeline <name>` to test alternative models or runs against the same Series Bible without overwriting `main`, and run `book-translator audit` after translation to scan the full book for continuity issues and near-duplicate entities (exports JSON, CSV, and text reports).
+
+### Profiles (`--canonarc-profile`)
+
+| Profile | Extra Stage 8 LLM Calls | What's Active | Best For |
 | :--- | :---: | :--- | :--- |
-| **`full`** *(default)* | 1–6 | Everything in `state` + Tier 5 Gated Voice Bank (dialogue voice stability) + Tier 6 Episodic Memory (plot beats, flashback safety, chapter consolidation). | Complex fiction, mysteries, multi-book series |
-| **`state`** | 1–4 | Everything in `lexicon` + per-chunk character mood, alias/epithet, and directed `Vi`/`ti` register & tone tracking. | Standard novels |
-| **`lexicon`** | 1 + 4 | Stage 4 builds a Step 0 Series Bible (`bible.json` + `glossary.csv` + inflections); Stage 8 resolves terms/aliases dynamically and runs pre-commit QA (`ExonymLeak`, `TargetTermCompliance`, `ScriptConsistency`, `PlaceholderPreservation`, `OmissionGuard`) with automatic repair retries. Zero extra extraction LLM calls. | Non-fiction, psychology, technical books |
-| **`off`** | — | Disables glossary building and narrative memory; translates chunks without a glossary. | Explicit opt-out / plain translation |
+| **`full`** *(default)* | Per-chunk + chapter consolidation | Everything in `state` + dialogue **Voice Bank** harvesting + **Episodic Memory** chapter consolidation + background relationship edges. | Complex fiction, mysteries, multi-book series |
+| **`state`** | Per-chunk state extraction | Everything in `lexicon` + per-chunk character mood, aliases/epithets, and directed formal/informal (`Vi`/`ti`) register tracking. | Standard novels |
+| **`lexicon`** | None *(repair retries only)* | Step 0 Series Bible + dynamic inflection-aware lookup + deterministic pre-commit QA & auto-repair. | Non-fiction, psychology, technical books |
+| **`off`** | None | Disables glossary building and narrative memory; translates chunks standalone. | Explicit opt-out / plain translation |
 
 ```bash
-# Non-fiction with Series Bible + pre-commit QA (automatically skips Stage 6):
+# Non-fiction: Series Bible + dynamic lookup + pre-commit QA (zero extra extraction calls):
 book-translator-pipeline "MyBook.epub" --with-translate --canonarc-profile lexicon
 
-# Novel with Vi/ti register & mood tracking:
+# Novel with formal/informal register & mood tracking:
 book-translator-pipeline "Novel.epub" --with-translate --canonarc-profile state
 
 # Book 2 in a series inheriting Book 1's locked characters & places:
 book-translator-pipeline "Book2.epub" --with-translate --canonarc-profile full \
   --series-bible data/output/Book1/04-glossary/bible.json
+
+# Experiment on a separate timeline without touching `main`:
+book-translator-pipeline "Novel.epub" --with-translate --canonarc-timeline draft-v2
 
 # Run a standalone post-translation continuity & localization QA audit:
 book-translator audit "Novel.epub" --fail-on-error
