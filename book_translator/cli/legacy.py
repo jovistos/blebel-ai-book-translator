@@ -9,11 +9,6 @@ from __future__ import annotations
 
 from .commands.bind import _print_bind_summary, cmd_bind
 from .commands.chunk import _chunk_progress, _print_chunk_summary, cmd_chunk
-from .commands.chunk_glossary import (
-    _chunk_glossary_progress,
-    _print_chunk_glossary_summary,
-    cmd_chunk_glossary,
-)
 from .commands.concatenate import _assembly_progress, _print_assembly_summary, cmd_concatenate
 from .commands.convert import cmd_convert
 from .commands.dictionary import _dictionary_progress, _print_dictionary_summary, cmd_dictionary
@@ -59,9 +54,6 @@ __all__ = [
     "cmd_chunk",
     "_chunk_progress",
     "_print_chunk_summary",
-    "cmd_chunk_glossary",
-    "_chunk_glossary_progress",
-    "_print_chunk_glossary_summary",
     "cmd_matter",
     "_matter_progress",
     "_print_matter_summary",

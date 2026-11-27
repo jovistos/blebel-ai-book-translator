@@ -53,9 +53,9 @@ def add_parser(sub: Any) -> None:
     """Register this command's parser (the help text is snapshot-tested)."""
     p_tr = sub.add_parser(
         "translate",
-        help="stage 8: translate every chunk in reading order, with the glossary "
-        "rows it mentions, into 08-translations/ (English -> Serbian by default) and "
-        "keep the whole prompt of each call in 08-translation-prompts/",
+        help="stage 8: translate every chunk in reading order, with CanonArc "
+        "narrative memory & pre-commit QA, into 08-translations/ (English -> Serbian "
+        "by default) and keep the whole prompt of each call in 08-translation-prompts/",
     )
     parents.add_book(p_tr, required=False)
     p_tr.add_argument(
@@ -73,23 +73,17 @@ def add_parser(sub: Any) -> None:
         "a book folder or _chunk_manifest.json is also accepted",
     )
     p_tr.add_argument(
-        "--chunk-glossary-in",
-        default=None,
-        help="stage 6's per-chunk glossary folder "
-        "(default: data/output/<book>/06-chunk-glossary)",
-    )
-    p_tr.add_argument(
         "--glossary-in",
         default=None,
-        help="stage 4's glossary folder or glossary.json, used when --glossary-scope "
-        "is book (default: data/output/<book>/04-glossary/glossary.json)",
+        help="stage 4's glossary folder or bible.json/glossary.csv synced into CanonArc "
+        "Step 0 (default: data/output/<book>/04-glossary)",
     )
     p_tr.add_argument(
         "--glossary-scope",
         choices=TRANSLATION_GLOSSARY_SCOPES,
-        default="chunk",
-        help="'chunk' sends the matched terms stage 6 attached to the chunk "
-        "(default); 'book' sends the whole glossary with every chunk",
+        default="canonarc",
+        help="'canonarc' retrieves dynamic narrative memory & Series Bible terms per "
+        "chunk (default); 'off' translates without glossary or narrative memory",
     )
     p_tr.add_argument(
         "--translations-out",
@@ -387,10 +381,9 @@ class _TranslationBar:
 
 
 def cmd_translate(args: argparse.Namespace) -> int:
-    """Stage 8: translate each chunk in reading order, with its glossary rows."""
-    from book_translator.stages.chunk_glossary.runner import resolve_chunks_dir
+    """Stage 8: translate each chunk in reading order with CanonArc memory."""
+    from book_translator.documents.chunks import resolve_chunks_dir
     from book_translator.stages.translation import run_translation
-    from book_translator.stages.translation.runner import resolve_chunk_glossary_dir
 
     chapters_path = _command_text_dir(args, _command_paths(args))
     chunks_path = (
@@ -404,9 +397,6 @@ def cmd_translate(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    chunk_glossary_path = resolve_chunk_glossary_dir(
-        args.chunk_glossary_in or "", chunks_path
-    )
     glossary_path = (
         Path(args.glossary_in).expanduser()
         if args.glossary_in
@@ -460,7 +450,6 @@ def cmd_translate(args: argparse.Namespace) -> int:
         )
         print(f"chapters={chapters_path.expanduser().resolve()}")
         print(f"chunks={chunks_path.expanduser().resolve()}")
-        print(f"chunk-glossary={chunk_glossary_path.expanduser().resolve()}")
         print(f"translations={translations_out.expanduser().resolve()}")
         if not args.no_prompts:
             print(f"prompts={prompts_out.expanduser().resolve()}")
@@ -484,7 +473,6 @@ def cmd_translate(args: argparse.Namespace) -> int:
             str(chunks_path),
             str(translations_out),
             prompts_dir=None if args.no_prompts else str(prompts_out),
-            chunk_glossary_path=str(chunk_glossary_path),
             glossary_path=str(glossary_path),
             glossary_scope=args.glossary_scope,
             source_language=args.source_language,
@@ -548,22 +536,11 @@ def _print_translation_summary(result, dry_run: bool = False) -> None:
     )
     if result.limited:
         print(f"  limit         : first {result.chunk_count:,} chunk(s) only")
-    if result.glossary_scope == "book":
-        print(
-            f"glossary        : whole book glossary · "
-            f"{result.glossary_entries:,} entr{'y' if result.glossary_entries == 1 else 'ies'} "
-            "per chunk"
-        )
+    if result.glossary_scope == "off":
+        print("glossary        : off (no glossary or narrative memory)")
     else:
-        print(
-            f"glossary        : per-chunk matched terms · "
-            f"{int(totals.get('glossary_rows') or 0):,} row(s) sent"
-            + (
-                f" · {int(totals.get('missing_glossary_chunks') or 0):,} chunk(s) had none"
-                if int(totals.get("missing_glossary_chunks") or 0)
-                else ""
-            )
-        )
+        prof = settings.get("canonarc_profile", DEFAULT_CANONARC_PROFILE)
+        print(f"glossary        : CanonArc ({prof})")
     print(
         f"text            : {int(totals.get('source_chars') or 0):,} -> "
         f"{int(totals.get('translation_chars') or 0):,} characters"

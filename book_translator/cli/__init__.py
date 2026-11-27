@@ -14,7 +14,6 @@ import sys
 
 from .commands.bind import cmd_bind
 from .commands.chunk import cmd_chunk
-from .commands.chunk_glossary import cmd_chunk_glossary
 from .commands.concatenate import cmd_concatenate
 from .commands.convert import cmd_convert
 from .commands.dictionary import cmd_dictionary
@@ -49,7 +48,6 @@ __all__ = [
     "build_parser",
     "cmd_bind",
     "cmd_chunk",
-    "cmd_chunk_glossary",
     "cmd_concatenate",
     "cmd_convert",
     "cmd_dictionary",
