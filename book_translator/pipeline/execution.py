@@ -117,10 +117,6 @@ class PhaseExecutionMixin:
         raise NotImplementedError
 
     @property
-    def chunk_glossary_out(self) -> Path:
-        raise NotImplementedError
-
-    @property
     def translations_out(self) -> Path:
         raise NotImplementedError
 
@@ -1000,111 +996,6 @@ class PhaseExecutionMixin:
             summary += " · dry run"
         return summary, result.to_dict()
 
-    # -- phase 7: chunk glossary ------------------------------------------- #
-    def phase_chunk_glossary(self) -> tuple[str, dict[str, Any]]:
-        """Stage 6: tag every chunk first, then attach the glossary terms.
-
-        The two phases are one call into the runner, but the narration keeps them
-        apart because the order is the contract: no glossary lookup happens until
-        the last chunk has been tagged.
-        """
-        from book_translator.core.constants import GLOSSARY_FILENAME
-
-        args, console = self.args, self.console
-        if not has_chunk_files(self.chunks_out):
-            raise PhaseFailed(
-                f"no chunk files in {rel(self.chunks_out)} — run chunk first",
-                summary="no chunks to annotate",
-            )
-        glossary_path = self.glossary_out / GLOSSARY_FILENAME
-        if not glossary_path.is_file():
-            console.info(
-                f"  · skipped: no glossary at {rel(glossary_path)} — run the "
-                "dictionary/glossary phase first, or point --glossary-out at an existing "
-                "dictionary"
-            )
-            return (
-                "skipped — no glossary to attach",
-                {"missing_glossary": str(glossary_path)},
-            )
-
-        console.kv("input", rel(self.chunks_out))
-        console.kv("glossary", rel(glossary_path))
-        console.kv("output", rel(self.chunk_glossary_out))
-        console.kv(
-            "match",
-            f"threshold {args.match_threshold}% · scorer {args.match_scorer} · "
-            f"candidates {args.match_candidates}",
-        )
-        console.kv(
-            "phases",
-            "ner over every chunk first, then fuzzy retrieval for every collected term",
-        )
-        console.kv("provider", "none — deterministic, no LLM")
-        chapter_files = chapter_files_for_window(self.chunks_out, self.first_chapters)
-        if chapter_files is not None:
-            console.kv(
-                "window",
-                f"chunks of the first {self.first_chapters} body chapter(s)",
-            )
-        if args.limit is not None:
-            console.kv("limit", f"first {args.limit:,} chunk(s) in the window")
-        console.kv(
-            "resume",
-            "reuse finished chunks" if args.skip_if_present else "off",
-        )
-
-        try:
-            runtime = self._stage_runtime(chapter_files=chapter_files)
-            result = self.options.stage.call("chunk_glossary", runtime)()
-        except MissingDependencyError as exc:
-            console.info(f"  · skipped: {exc}")
-            return (
-                "skipped — the optional tagger or rapidfuzz is not installed",
-                {"missing_dependency": str(exc)},
-            )
-
-        totals = result.totals or {}
-        console.kv("chunks", f"{result.ok_count}/{result.chunk_count} ok")
-        console.kv(
-            "entities",
-            f"{int(totals.get('entity_mentions') or 0):,} mention(s) -> "
-            f"{int(totals.get('terms') or 0):,} distinct term(s)",
-        )
-        console.kv(
-            "matched",
-            f"{int(totals.get('matched_terms') or 0):,} term(s) in "
-            f"{int(totals.get('matched_chunks') or 0):,} chunk(s) · "
-            f"{int(totals.get('unique_matched_glossary_terms') or 0):,} dictionary entries",
-        )
-        console.kv("unmatched", f"{int(totals.get('unmatched_terms') or 0):,} term(s)")
-        for phase in result.phases or []:
-            console.kv(
-                phase.get("name", "phase"),
-                f"{human_seconds(float(phase.get('seconds') or 0.0))} for "
-                f"{int(phase.get('chunks') or 0):,} chunk(s)",
-            )
-        self._log_paths("manifest", result.manifest_path)
-        self._log_paths("trace", result.trace_path)
-
-        if not result.ok:
-            detail = "\n".join(f"     - {error}" for error in result.errors)
-            raise PhaseFailed(
-                f"{len(result.errors)} chunk(s) failed\n{detail}"
-                if detail
-                else "the chunk-glossary run was not verified",
-                summary=f"{result.ok_count}/{result.chunk_count} ok",
-            )
-
-        summary = (
-            f"{result.chunk_count:,} chunks · "
-            f"{int(totals.get('matched_terms') or 0):,} matched term(s) · "
-            f"threshold {args.match_threshold}%"
-        )
-        if args.dry_run:
-            summary += " · dry run"
-        return summary, result.to_dict()
-
     # -- phase 7: front/back matter localization -------------------------- #
     def phase_matter(self) -> tuple[str, dict[str, Any]]:
         """Stage 7: localize front/back matter with its own agent, before translation.
@@ -1248,16 +1139,7 @@ class PhaseExecutionMixin:
 
     # -- phase 8: translate ------------------------------------------------ #
     def phase_translate(self) -> tuple[str, dict[str, Any]]:
-        """Stage 7: translate every chunk, glossary first, debug prompt kept.
-
-        Opt-in (``--with-translate``) because it is the paid end product: one
-        model call per chunk. The phase reads the chunks and their per-chunk
-        glossary, and writes ``07-translations/`` plus ``07-translation-prompts/`` —
-        the latter holds the whole input of every call, for debugging.
-        """
-        from book_translator.core.constants import GLOSSARY_FILENAME
-        from book_translator.stages.translation.runner import has_chunk_glossary_files
-
+        """Stage 8: translate every chunk with CanonArc narrative memory & QA."""
         args, console = self.args, self.console
         if not has_chunk_files(self.chunks_out):
             raise PhaseFailed(
@@ -1265,35 +1147,12 @@ class PhaseExecutionMixin:
                 summary="no chunks to translate",
             )
         glossary_scope = self.options.stage.glossary_scope
-        if glossary_scope == "chunk" and not has_chunk_glossary_files(
-            self.chunk_glossary_out
-        ):
-            console.info(
-                f"  · skipped: no per-chunk glossary in {rel(self.chunk_glossary_out)} — "
-                "run the chunk_glossary phase first"
-            )
-            return (
-                "skipped — no per-chunk glossary to send",
-                {"missing_chunk_glossary": str(self.chunk_glossary_out)},
-            )
-        glossary_path = self.glossary_out / GLOSSARY_FILENAME
-        if glossary_scope == "book" and not glossary_path.is_file():
-            console.info(
-                f"  · skipped: no book glossary at {rel(glossary_path)} — run the "
-                "dictionary/glossary phase first, or use --translate-glossary-scope chunk"
-            )
-            return (
-                "skipped — no book glossary to send",
-                {"missing_glossary": str(glossary_path)},
-            )
 
         console.kv("input", rel(self.chunks_out))
         if glossary_scope == "canonarc":
             console.kv("glossary", f"CanonArc ({self.options.stage.canonarc_profile})")
-        elif glossary_scope == "book":
-            console.kv("glossary", rel(glossary_path) + "  (book)")
         else:
-            console.kv("glossary", rel(self.chunk_glossary_out) + f"  ({glossary_scope})")
+            console.kv("glossary", "off (no glossary or narrative memory)")
         console.kv("output", rel(self.translations_out))
         console.kv("prompts", rel(self.translation_prompts_out))
         console.kv("languages", f"{args.source_language} → {args.target_language}")

@@ -92,7 +92,6 @@ class PipelineDriver(PhaseExecutionMixin):
         self.dictionary_enabled = options.selection.dictionary
         self.glossary_enabled = options.selection.glossary
         self.chunk_enabled = options.selection.chunk
-        self.chunk_glossary_enabled = options.selection.chunk_glossary
         self.translate_enabled = options.selection.translate
         self.matter_enabled = options.selection.matter
         self.concat_enabled = options.selection.concatenate
@@ -203,10 +202,6 @@ class PipelineDriver(PhaseExecutionMixin):
     @property
     def chunks_out(self) -> Path:
         return self.paths.chunks_dir
-
-    @property
-    def chunk_glossary_out(self) -> Path:
-        return self.paths.chunk_glossary_dir
 
     @property
     def translations_out(self) -> Path:
@@ -460,17 +455,10 @@ class PipelineDriver(PhaseExecutionMixin):
                     "the translation, or --start-at concatenate"
                 )
                 continue
-            if name == "chunk_glossary" and self.options.stage.canonarc_profile != "off":
-                self.console.info(
-                    f"  · chunk_glossary: skipped — CanonArc ({self.options.stage.canonarc_profile}) "
-                    "supplies per-chunk terminology"
-                )
-                continue
             flag = {
                 "preprocess": "--no-preprocess",
                 "dictionary": "--with-dictionary",
                 "chunk": "--no-chunk",
-                "chunk_glossary": "--no-chunk-glossary",
                 "matter": "--with-matter / --no-matter",
                 "translate": "--with-translate",
                 "concatenate": "--no-concat",
@@ -496,14 +484,6 @@ class PipelineDriver(PhaseExecutionMixin):
                 self.console.info("  · skipped: a --dry-run split writes no chapter files to scan")
                 continue
 
-            if name == "chunk_glossary" and not has_chunk_files(self.chunks_out):
-                record.ok = True
-                record.summary = "skipped — no chunks on disk to annotate"
-                self.console.info(
-                    "  · skipped: no chunk files — run the chunk phase (or a real run) first"
-                )
-                continue
-
             if name == "matter" and not has_chunk_files(self.chunks_out):
                 record.ok = True
                 record.summary = "skipped — no chunks on disk to localize"
@@ -512,26 +492,13 @@ class PipelineDriver(PhaseExecutionMixin):
                 )
                 continue
 
-            if name == "translate":
-                from book_translator.stages.translation.runner import has_chunk_glossary_files
-
-                if not has_chunk_files(self.chunks_out):
-                    record.ok = True
-                    record.summary = "skipped — no chunks on disk to translate"
-                    self.console.info(
-                        "  · skipped: no chunk files — run the chunk phase first"
-                    )
-                    continue
-                if (
-                    self.options.stage.glossary_scope == "chunk"
-                    and not has_chunk_glossary_files(self.chunk_glossary_out)
-                ):
-                    record.ok = True
-                    record.summary = "skipped — no per-chunk glossary to send"
-                    self.console.info(
-                        "  · skipped: no per-chunk glossary — run the chunk_glossary phase first"
-                    )
-                    continue
+            if name == "translate" and not has_chunk_files(self.chunks_out):
+                record.ok = True
+                record.summary = "skipped — no chunks on disk to translate"
+                self.console.info(
+                    "  · skipped: no chunk files — run the chunk phase first"
+                )
+                continue
 
             if name == "concatenate" and not has_translation_files(self.translations_out):
                 record.ok = True

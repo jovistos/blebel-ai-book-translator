@@ -13,8 +13,6 @@ from book_translator.stages.conversion import is_markdown_source
 from ..core.constants import (
     ASSEMBLY_MANIFEST_FILENAME,
     ASSEMBLY_TRACE_FILENAME,
-    CHUNK_GLOSSARY_MANIFEST_FILENAME,
-    CHUNK_GLOSSARY_TRACE_FILENAME,
     CHUNK_MANIFEST_FILENAME,
     CHUNK_TRACE_FILENAME,
     CONVERT_MANIFEST_FILENAME,
@@ -93,7 +91,6 @@ def print_banner(driver: PipelineDriver, phases: list[str]) -> None:
     console.kv("unique", rel(driver.unique_out))
     console.kv("preprocessed", rel(driver.preprocessed_out))
     console.kv("chunks", rel(driver.chunks_out))
-    console.kv("chunk gloss", rel(driver.chunk_glossary_out))
     console.kv("translations", rel(driver.translations_out))
     console.kv("prompts", rel(driver.translation_prompts_out))
     console.kv("matter", rel(driver.matter_out))
@@ -108,23 +105,10 @@ def print_banner(driver: PipelineDriver, phases: list[str]) -> None:
             "chunk size",
             f"{driver.args.chunk_size:,} tokens · tokenizer {driver.args.chunk_tokenizer}",
         )
-    if not driver.chunk_glossary_enabled:
-        if driver.options.stage.canonarc_profile != "off":
-            console.kv(
-                "stage 6",
-                f"chunk glossary skipped — CanonArc ({driver.options.stage.canonarc_profile}) "
-                "supplies per-chunk terminology",
-            )
-        else:
-            console.kv(
-                "stage 6",
-                "chunk glossary switched off — remove --no-chunk-glossary to run it",
-            )
-    else:
-        console.kv(
-            "match",
-            f"{driver.args.match_threshold}% · scorer {driver.args.match_scorer}",
-        )
+    console.kv(
+        "canonarc",
+        f"profile {driver.options.stage.canonarc_profile}",
+    )
     if not driver.translate_enabled:
         console.kv(
             "stage 8",
@@ -287,7 +271,6 @@ def print_artifacts(driver: PipelineDriver, console: Console) -> None:
     console.log_only(f"    glossary      {rel(driver.glossary_out)}/")
     console.log_only(f"    preprocessed  {rel(driver.preprocessed_out)}/")
     console.log_only(f"    chunks        {rel(driver.chunks_out)}/")
-    console.log_only(f"    chunk gloss   {rel(driver.chunk_glossary_out)}/")
     console.log_only(f"    translations  {rel(driver.translations_out)}/")
     console.log_only(f"    prompts       {rel(driver.translation_prompts_out)}/")
     console.log_only(f"    matter        {rel(driver.matter_out)}/")
@@ -318,7 +301,6 @@ def print_artifacts(driver: PipelineDriver, console: Console) -> None:
         tree.add(f"[blue]04-reduced[/blue] → {rel(driver.reduced_out)}/")
         tree.add(f"[blue]04-glossary[/blue] → {rel(driver.glossary_out)}/")
         tree.add(f"[blue]05-chunks[/blue] → {rel(driver.chunks_out)}/")
-        tree.add(f"[blue]06-chunk-glossary[/blue] → {rel(driver.chunk_glossary_out)}/")
         if driver.matter_enabled:
             tree.add(f"[magenta]07-matter[/magenta] → {rel(driver.matter_out)}/")
         if driver.translate_enabled:
@@ -344,7 +326,6 @@ def print_artifacts(driver: PipelineDriver, console: Console) -> None:
         console.info(f"    glossary      {rel(driver.glossary_out)}/")
         console.info(f"    preprocessed  {rel(driver.preprocessed_out)}/")
         console.info(f"    chunks        {rel(driver.chunks_out)}/")
-        console.info(f"    chunk gloss   {rel(driver.chunk_glossary_out)}/")
         console.info(f"    translations  {rel(driver.translations_out)}/")
         console.info(f"    prompts       {rel(driver.translation_prompts_out)}/")
         console.info(f"    matter        {rel(driver.matter_out)}/")
@@ -383,10 +364,6 @@ def derive_phase_state(records: list[PhaseRecord]) -> PhaseState:
         chunk_missing=any(
             bool(payload.get("missing_dependency"))
             for payload in payloads("chunk", ok_only=False)
-        ),
-        chunk_glossaried=any(
-            not payload.get("missing_dependency") and int(payload.get("chunk_count") or 0) > 0
-            for payload in payloads("chunk_glossary")
         ),
         translated=any(
             int(payload.get("chunk_count") or 0) > 0 for payload in payloads("translate")
@@ -480,11 +457,6 @@ def print_next_steps(driver: PipelineDriver, console: Console, state: PhaseState
             f"title, the BleBel credit and the "
             f"{len(state.matter_plan.get('omit') or [])} omitted source phrase(s)"
         )
-    elif state.chunk_glossaried:
-        console.info(
-            f"  next: {rel(driver.chunk_glossary_out)}/ holds one glossary file per chunk — "
-            "send a chunk with its matched terms to keep the translation consistent"
-        )
     elif state.chunk_missing:
         console.info(
             "  next: install the chunker (pip install -r requirements.txt) "
@@ -493,7 +465,7 @@ def print_next_steps(driver: PipelineDriver, console: Console, state: PhaseState
     elif state.chunked:
         console.info(
             f"  next: {rel(driver.chunks_out)}/ holds the reversible chunks — run "
-            "--with-translate (or --start-at chunk_glossary) to continue"
+            "--with-translate (or --start-at matter) to continue"
         )
     elif state.cleaned:
         console.info(
@@ -550,8 +522,6 @@ def find_artifact_files(driver: PipelineDriver) -> list[tuple[str, str | Path]]:
         ("stage-3 trace", driver.preprocessed_out / PREPROCESS_TRACE_FILENAME),
         ("stage-5 manifest", driver.chunks_out / CHUNK_MANIFEST_FILENAME),
         ("stage-5 trace", driver.chunks_out / CHUNK_TRACE_FILENAME),
-        ("stage-6 manifest", driver.chunk_glossary_out / CHUNK_GLOSSARY_MANIFEST_FILENAME),
-        ("stage-6 trace", driver.chunk_glossary_out / CHUNK_GLOSSARY_TRACE_FILENAME),
         ("stage-7 plan", driver.matter_out / "book-plan.json"),
         ("stage-7 manifest", driver.matter_out / MATTER_MANIFEST_FILENAME),
         ("stage-7 trace", driver.matter_out / MATTER_TRACE_FILENAME),
@@ -591,7 +561,6 @@ def build_summary_json(driver: PipelineDriver, total: float) -> dict[str, Any]:
         "text_input": str(driver.text_input()),
         "text_source": driver._text_choice()[1],
         "chunks_dir": str(driver.chunks_out),
-        "chunk_glossary_dir": str(driver.chunk_glossary_out),
         "translations_dir": str(driver.translations_out),
         "translation_prompts_dir": str(driver.translation_prompts_out),
         "matter_dir": str(driver.matter_out),
@@ -828,14 +797,25 @@ def checkpoint_pause(driver: Any, name: str, record: PhaseRecord) -> bool:
 
     def _apply_glossary_sync() -> None:
         if name == "glossary":
-            from book_translator.stages.glossary.artifacts import sync_glossary_from_csv
+            glossary_csv = driver.glossary_out / "glossary.csv"
+            if not glossary_csv.is_file():
+                return
+            from book_translator.core.canonarc import (
+                canonarc_db_path,
+                make_canonarc_engine,
+                sync_bible_into_engine,
+            )
 
+            db_file = canonarc_db_path(driver.glossary_out)
+            if not db_file.is_file():
+                return
             try:
-                updated, added = sync_glossary_from_csv(driver.glossary_out)
-                if updated or added:
-                    driver.console.info(
-                        f"  ✓ Applied {updated} translation update(s) and {added} new term(s) from glossary.csv"
-                    )
+                engine = make_canonarc_engine(db_file, profile="lexicon")
+                try:
+                    sync_bible_into_engine(engine, driver.glossary_out, step=0)
+                finally:
+                    engine.close()
+                driver.console.info("  ✓ Synced glossary.csv edits into canonarc.sqlite")
             except Exception as exc:
                 driver.console.warning(f"  · warning: could not sync glossary.csv: {exc}")
 

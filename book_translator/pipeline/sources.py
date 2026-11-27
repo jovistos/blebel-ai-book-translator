@@ -28,7 +28,7 @@ from book_translator.stages.conversion.runner import classify_source, converted_
 
 from ..core.artifacts import sha256_file
 from ..core.coerce import as_path as _path
-from ..core.constants import CHAPTERS_DIRNAME, CHUNK_GLOSSARY_DIRNAME
+from ..core.constants import CHAPTERS_DIRNAME
 from ..core.errors import ToolError
 from ..documents.chapters import (
     chapters_dir,
@@ -91,7 +91,6 @@ class StageSources:
     text_label: str
     chunk_input: Path
     chunks: Path
-    chunk_glossary: Path
     glossary: Path
     translations: Path
     translated_chapters: Path
@@ -332,27 +331,12 @@ def resolve_sources(
         text_label=text.label,
         chunk_input=resolve_chunk_source(paths, ns, text),
         chunks=chunks,
-        chunk_glossary=_chunk_glossary_input(ns, paths),
         glossary=_path(getattr(ns, "glossary_in", None)) or paths.glossary_dir,
         translations=_path(getattr(ns, "translations_in", None))
         or paths.translations_dir,
         translated_chapters=resolve_translated_chapters_input(ns, paths),
         postprocess=resolve_postprocessed_input(ns, paths),
     )
-
-
-def _chunk_glossary_input(ns: Any, paths: StagePaths) -> Path:
-    explicit = _path(getattr(ns, "chunk_glossary_in", None))
-    if explicit is None:
-        return paths.chunk_glossary_dir
-    if explicit.is_file():
-        return explicit.parent
-    if explicit.name == CHUNK_GLOSSARY_DIRNAME:
-        return explicit
-    nested = explicit / CHUNK_GLOSSARY_DIRNAME
-    if nested.is_dir():
-        return nested
-    return explicit
 
 
 # --------------------------------------------------------------------------- #
