@@ -76,12 +76,12 @@ Front and back matter frequently feature images containing source-language typog
 * `data/output/<book>/08-translations/_translation_manifest.json`
 
 #### CanonArc Transactional Translation & Pre-Commit QA (Default: `--canonarc-profile full`)
-By default (`--canonarc-profile full`, configurable to `state`, `lexicon`, or `off`), Stage 8 wraps each body chunk in [**CanonArc**](https://github.com/jovistos/canonarc)'s `CanonArcEngine.step_transaction(step=chunk.global_index + 1, ...)`:
-* **Dynamic Context (`TranslationPreset`):** Dynamically injects structured binding character state, `Vi`/`ti` directed registers, terminology, relevant episodes, and Voice Bank anchors per chunk while preserving your local seam overlap.
-* **Pre-Commit QA + Auto-Repair Loop (`tx.audit_draft`):** Deterministically audits every draft before saving (`ExonymLeakRule`, `TargetTermComplianceRule`, `ScriptConsistencyRule`, `PlaceholderPreservationRule`, `UntranslatedSourceRule`, `OmissionGuardRule`, plus register rules in `state`/`full`). On error, retries automatically with `report.format_repair_instructions()` (disable with `--no-canonarc-audit`).
-* **State, Voice & Chapter Consolidation:** `state` and `full` profiles commit per-chunk state deltas (`tx.extract_and_commit`); `full` also harvests dialogue anchors (`tx.harvest_voice`) and runs chapter-boundary `consolidate_chapter()`.
-* **Causal Resume & Branching:** `--resume` runs `engine.plan_resume(..., apply_rollback=True)` to cleanly roll back SQLite state if an earlier chunk changed; `--canonarc-timeline <name>` forks an isolated zero-copy branch for A/B testing models or prompts.
-* **Provenance:** Merges `tx.to_trace_dict()` under the `"canonarc"` key of `08-translation-prompts/<chunk>.md.json`.
+By default (`--canonarc-profile full`, configurable to `state`, `lexicon`, or `off`), Stage 8 wraps each body chunk in [**CanonArc**](https://github.com/jovistos/canonarc) 0.3's `Timeline.step(step=chunk.global_index + 1, ...)` (through BleBel's `CanonArcStep` adapter):
+* **Dynamic Context (`TranslationAdapter`):** Dynamically injects structured binding character state, `Vi`/`ti` directed registers, terminology, relevant episodes, and Voice Bank anchors per chunk while preserving your local seam overlap.
+* **Pre-Commit QA + Auto-Repair Loop (`canonarc.audit.run_audit_draft`):** Deterministically audits every draft before saving (`ExonymLeakRule`, `TargetTermComplianceRule`, `ScriptConsistencyRule`, `PlaceholderPreservationRule`, `UntranslatedSourceRule`, `OmissionGuardRule`, plus register rules in `state`/`full`). On error, retries automatically with `report.format_repair_instructions()` (disable with `--no-canonarc-audit`).
+* **State, Voice & Chapter Consolidation:** `state` and `full` profiles extract per-chunk state deltas with `StepRunner.extract_delta` and stage them with `tx.stage_delta`; `full` also harvests dialogue anchors (`Timeline.voice.harvest`) and runs chapter-boundary `Timeline.episodes.consolidate_chapter()`.
+* **Causal Resume & Branching:** `--resume` runs `timeline.checkpoints.plan_resume(..., apply_rollback=True)` to cleanly roll back SQLite state if an earlier chunk changed; `--canonarc-timeline <name>` forks an isolated zero-copy branch for A/B testing models or prompts.
+* **Provenance:** Merges `CanonArcStep.to_trace_dict()` (a `StepTrace`) under the `"canonarc"` key of `08-translation-prompts/<chunk>.md.json`.
 
 ### Post-Translation Continuity Audit (`book-translator audit`)
 Run deterministic book-wide QA over `05-chunks/` and `08-translations/` against `canonarc.sqlite` (also works on legacy books by auto-ingesting `04-glossary/glossary.json` into Step 0):

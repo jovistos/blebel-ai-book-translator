@@ -51,9 +51,9 @@
     "07-matter/_matter_manifest.json": "2db99c44daa29201a882bbd7db5235c2971c459de8002562b053b5da1e20e563",
     "07-matter/_matter_trace.json": "30546ebb306eacb94e2ac688e9a52008f30adcfd4764dbc845831e6d3d1fbcee",
     "07-matter/book-plan.json": "2a48f744af2a7547e17b7b4fdd4d3617d8d4db4cc443a075d59a607908e444e9",
-    "08-translation-prompts/00002-02-arrival-0000.md.json": "0bbfff69807a15f607c2879ea6be7053d0a29e512e623f1f37d4a57332c3544c",
+    "08-translation-prompts/00002-02-arrival-0000.md.json": "04a493d498be7f4a2c5a7cfaf8a269be9de3e6a3f70f3b0fcdc960d9eca11101",
     "08-translation-prompts/00002-02-arrival-0000.md.prompt.md": "d3ff6bf992e8b47e02331187f18055590a351486f3120f3ded031f8c5a538603",
-    "08-translation-prompts/00003-03-the-storm-0000.md.json": "be8be6dc26d376e0efbb9b142da63531069f7af8d2d07be87178b841d341dd5f",
+    "08-translation-prompts/00003-03-the-storm-0000.md.json": "60750dfb485e193a716edc13e7706eddc8c5bca858adb91a83626d10a24e947b",
     "08-translation-prompts/00003-03-the-storm-0000.md.prompt.md": "f08b5aee97de8fb7f071f337f14b1e3d2930d95954fd41a64f5efbba8dae464c",
     "08-translations/00000-00-title-page-0000.md": "bfe864772902de5b5c4ee4f73c4f35c8489b200bf90d98ad49e9aba35d1844ca",
     "08-translations/00001-01-preface-0000.md": "06731693fa61f31250413bb966c518184b7627dab8126d183f75c2781a45343b",
@@ -84,5 +84,5 @@
     "_epub_manifest.json": "a8a1f49dc6dd64af482781600fd936c7af84a649da4531eca67c3eb442c877b8",
     "_epub_trace.json": "acf678e5eb05fb2e2d0912a375991e343a5e1d3ada6d503bd454811c0aa17e4f"
   },
-  "root": "ee9d80672063e046dae68ea039fd1bc129cf760182d52194fbd5db98ed4a1b7a"
+  "root": "76873f3eb7b52b403c77a68645ac3d696e9e221331e7ec46fd311c61ee154b4d"
 }

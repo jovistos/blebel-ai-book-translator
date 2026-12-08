@@ -237,7 +237,7 @@ def test_checkpoint_pause_syncs_csv_edits(tmp_path) -> None:
 
     engine = make_canonarc_engine(db_file, profile="lexicon")
     try:
-        entities = engine.store.get_all_active_entities("main", 1)
+        entities = engine.store.graph.get_all_entities("main", 1)
         assert any(
             ent.canonical_name == "Gatsby"
             and ent.base_attributes.get("target_name") == "Veliki Getsbi"

@@ -9,6 +9,7 @@ ast_serialize==0.13.1
 attrs==26.1.0
 beautifulsoup4==4.15.0
 build==1.6.1
+canonarc==0.3.0
 certifi==2026.7.22
 charset-normalizer==3.5.2
 chonkie==1.7.0

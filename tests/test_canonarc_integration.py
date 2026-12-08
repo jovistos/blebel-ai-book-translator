@@ -25,6 +25,7 @@ from book_translator.stages.glossary import run_glossary
 from book_translator.stages.translation import run_translation
 from book_translator.stages.translation.models import ChunkTranslationAnswer
 from book_translator.stages.translation.translator import TranslationOutcome
+from canonarc.models import EntityDelta, StepDelta
 
 
 class _FakeBibleClient:
@@ -81,6 +82,28 @@ class _ScriptedTranslator:
         )
 
 
+class _ScriptedExtractor:
+    """Deterministic DeltaExtractor double that records scene text."""
+
+    model = "scripted-extractor"
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def extract_delta(self, system_prompt: str, user_prompt: str, scene_text: str) -> StepDelta:
+        self.calls.append(scene_text)
+        return StepDelta(
+            entities=[
+                EntityDelta(
+                    entity_id="char_hero",
+                    canonical_name="Hero",
+                    kind="character",
+                    base_attributes={"target_name": "Heroj"},
+                )
+            ]
+        )
+
+
 def _setup_book_chunks(book_dir: Path, chunks: list[tuple[str, str, str]]) -> Path:
     """Create 05-chunks/ with _chunk_manifest.json for offline translation/audit tests."""
     chunks_dir = book_dir / "05-chunks"
@@ -132,7 +155,7 @@ def test_core_canonarc_helpers(tmp_path: Path) -> None:
     assert canonarc_db_path(chunks_dir) == book_dir / "canonarc.sqlite"
 
     policy = build_schema_policy("lexicon")
-    assert policy.has_tier(1) and policy.has_tier(4) and not policy.has_tier(2)
+    assert policy.graph.has_tier(1) and policy.graph.has_tier(4) and not policy.graph.has_tier(2)
 
     rules = build_translation_audit_rules("sr")
     rule_names = {r.name for r in rules}
@@ -167,7 +190,7 @@ def test_sync_legacy_glossary_json_into_engine(tmp_path: Path) -> None:
     try:
         summary = sync_bible_into_engine(engine, glossary_dir, target_language="sr")
         assert summary["legacy_added"] == 2
-        entities = engine.store.get_all_active_entities(engine.active_timeline, 1)
+        entities = engine.store.graph.get_all_entities(engine.active_timeline, 1)
         names = {e.canonical_name: e.base_attributes.get("target_name") for e in entities}
         assert names == {"Hercule Poirot": "Erkil Poaro", "London": "London"}
 
@@ -556,3 +579,77 @@ def test_pipeline_translate_runs_without_chunk_glossary_when_canonarc_enabled(
     assert (book_dir / "08-translations" / "00000-01-chapter-1-0000.md").read_text(
         encoding="utf-8"
     ) == "Herkul Poaro je stigao."
+
+
+def test_stage8_full_profile_extracts_state_and_writes_provenance_trace(
+    tmp_path: Path,
+) -> None:
+    """The ``full`` profile must extract a StepDelta, commit it, and record provenance."""
+    book_dir = tmp_path / "novel"
+    chunks_dir = _setup_book_chunks(
+        book_dir,
+        [
+            (
+                "00000-01-chapter-1-0000.md",
+                "01-chapter-1.md",
+                "Hero arrived at the gate.",
+            ),
+            (
+                "00001-02-chapter-2-0000.md",
+                "02-chapter-2.md",
+                "Hero crossed the courtyard.",
+            ),
+        ],
+    )
+    glossary_dir = book_dir / "04-glossary"
+    glossary_dir.mkdir()
+    (glossary_dir / "glossary.json").write_text(
+        json.dumps(
+            {
+                "entries": [
+                    {
+                        "term": "Hero",
+                        "translation": "Heroj",
+                        "category": "character",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    translator = _ScriptedTranslator(
+        ["Heroj je stigao do kapije.", "Heroj je prešao dvorište."]
+    )
+    extractor = _ScriptedExtractor()
+    engine = make_canonarc_engine(
+        book_dir / "canonarc.sqlite", profile="full", extractor=extractor
+    )
+    try:
+        result = run_translation(
+            str(chunks_dir),
+            str(book_dir / "08-translations"),
+            glossary_path=str(glossary_dir),
+            source_language="en",
+            target_language="sr",
+            translator=translator,
+            canonarc_profile="full",
+            canonarc_engine=engine,
+        )
+        assert result.ok
+        assert result.ok_count == 2
+        entities = engine.store.graph.get_all_entities("main", 10)
+        assert any(e.entity_id == "char_hero" for e in entities)
+    finally:
+        engine.close()
+
+    debug_json = json.loads(
+        (book_dir / "08-translation-prompts" / "00000-01-chapter-1-0000.md.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    trace = debug_json["canonarc"]
+    assert trace["status"] == "committed"
+    assert trace["delta_counts"]["entities"] == 1
+    assert trace["audit_reports"][0]["passed"] is True
+    assert trace["voice_harvest"]["candidates_extracted"] >= 0

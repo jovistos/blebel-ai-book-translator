@@ -128,7 +128,7 @@ Guarantees byte-for-byte reconstruction:
 ## 3. Auditing & Prompt Tracing
 
 `book-translator` guarantees that no translation output is an inscrutable "black box":
-* **`08-translation-prompts/<chunk>.md.json`**: Contains the full payload sent to the LLM client, including system instructions, formatted terminology tables, rolling continuity context (translated target anchor and read-only source overlap), source markdown chunk, raw model output, and (when [**CanonArc**](https://github.com/jovistos/canonarc) is active) the `"canonarc"` provenance trace (`tx.to_trace_dict()`).
+* **`08-translation-prompts/<chunk>.md.json`**: Contains the full payload sent to the LLM client, including system instructions, formatted terminology tables, rolling continuity context (translated target anchor and read-only source overlap), source markdown chunk, raw model output, and (when [**CanonArc**](https://github.com/jovistos/canonarc) is active) the `"canonarc"` provenance trace (`CanonArcStep.to_trace_dict()` / `StepTrace`).
 * **`09-audit-report.{json,txt,csv}`**: Deterministic post-translation QA reports emitted by `book-translator audit` via [**CanonArc**](https://github.com/jovistos/canonarc) (exonym leaks, target term mismatches, script drift, placeholder violations, omissions, and near-duplicate entity candidates).
 * **`08-translation-prompts/<chunk>.md.prompt.md`**: Human-readable markdown rendition of the prompt for rapid manual inspection.
 * **`_agent_trace.json`**: Records every LangGraph tool invocation, argument payload, and validation rejection during agent execution.

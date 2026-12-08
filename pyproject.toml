@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Text Processing :: Linguistic",
 ]
 dependencies = [
-    "canonarc>=0.1.0",
+    "canonarc==0.3.0",
     "langgraph>=0.2",
     "langchain-core>=0.3",
     "langchain-openai>=0.2",

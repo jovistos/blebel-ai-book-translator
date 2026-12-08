@@ -11,7 +11,6 @@ from book_translator.core.canonarc import (
     bootstrap_book_bible,
     canonarc_db_path,
     canonarc_entities_to_glossary_entries,
-    import_canonarc,
     make_canonarc_client,
     make_canonarc_engine,
     normalize_canonarc_profile,
@@ -54,7 +53,8 @@ def execute_glossary_canonarc(
     context: RunContext,
 ) -> GlossaryResult:
     """Build the Stage 4 Series Bible using ``canonarc.bootstrap_bible()``."""
-    ca = import_canonarc()
+    from canonarc.bible import BibleSection
+
     profile = normalize_canonarc_profile(canonarc_profile)
     if profile == "off":
         profile = "lexicon"
@@ -148,7 +148,7 @@ def execute_glossary_canonarc(
         text = "\n".join(lines)
         if text.strip():
             sections.append(
-                ca.BibleSection(
+                BibleSection(
                     section_id=chapter.filename,
                     title=plan.title or None,
                     text=text,
